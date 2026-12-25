@@ -1,14 +1,18 @@
 /**
- * InkSheet — Full Image Editor (Crop, Exact Pixel Resize, Rotate/Flip, Ink, Mosaic, EXIF-Free Export)
- * - Free crop with 8 drag handles + rule-of-thirds grid
- * - Aspect ratio lock (1:1, 4:3, 3:2, 16:9, 9:16, 2:3, A4)
+ * InkSheet — Full Image Editor (Crop, Exact Pixel Resize, Rotate/Flip, Adjustments, Ink, Mosaic, EXIF-Free Export)
+ * - RAM-safe two-tier Undo/Redo (lightweight JSON for ink strokes, capped & freed full snapshots for raster ops)
+ * - Non-destructive live color adjustments (brightness, contrast, saturation, grayscale) with bake/apply
+ * - Free crop with 8 drag handles + rule-of-thirds grid + fixed aspect-ratio dragging
  * - Exact pixel dimensions W × H with crop + resample
- * - Reuses InksheetInk vector annotation + mosaic privacy redaction engine
+ * - Clipboard copy & single-page PDF export
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 (function (global) {
   'use strict';
+
+  const MAX_FULL_SNAPSHOTS = 10;
+  const DEFAULT_ADJUST = { brightness: 100, contrast: 100, saturate: 100, grayscale: 0 };
 
   class InksheetImageEditor {
     constructor(opts) {
@@ -19,67 +23,172 @@
       this.cropBadge = opts.cropBadge;
       this.getToolState = opts.getToolState;
       this.onChange = opts.onChange || (() => {});
+      this.onCropChange = opts.onCropChange || (() => {});
 
       this.baseCtx = this.baseCanvas.getContext('2d');
       this.annotations = [];
       this.undoStack = [];
       this.redoStack = [];
       this.fileName = 'image.png';
+      this.adjust = { ...DEFAULT_ADJUST };
 
       // Crop rectangle in normalized [0..1]
       this.cropActive = false;
       this.cropRatio = null; // null = free, or number w/h
-      this.crop = { x: 0.1, y: 0.1, w: 0.8, h: 0.8 };
+      this.crop = { x: 0.08, y: 0.08, w: 0.84, h: 0.84 };
 
       this.inkCtrl = global.InksheetInk.attachInkLayer(this.inkCanvas, {
         getToolState: () => this.getToolState(),
         getAnnotations: () => this.annotations,
         setAnnotations: (next) => { this.annotations = next; },
         getSourceCanvas: () => this.baseCanvas,
-        onBeforeMutate: () => this._pushUndo(),
+        onBeforeMutate: () => this._pushInkUndo(),
         onCommit: () => this.onChange(this.getInfo())
       });
 
       this._bindCropHandles();
     }
 
-    _snapshot() {
+    _freeSnap(snap) {
+      if (snap && snap.type === 'full' && snap.canvas) {
+        snap.canvas.width = 0;
+        snap.canvas.height = 0;
+        snap.canvas = null;
+      }
+    }
+
+    _clearStack(stack) {
+      while (stack.length) this._freeSnap(stack.pop());
+    }
+
+    _pruneFullSnapshots() {
+      let fullCount = 0;
+      for (let i = this.undoStack.length - 1; i >= 0; i--) {
+        if (this.undoStack[i].type === 'full') {
+          fullCount++;
+          if (fullCount > MAX_FULL_SNAPSHOTS) {
+            const [old] = this.undoStack.splice(i, 1);
+            this._freeSnap(old);
+          }
+        }
+      }
+    }
+
+    _pushInkUndo() {
+      if (!this.baseCanvas.width) return;
+      this.undoStack.push({ type: 'ink', annotations: JSON.parse(JSON.stringify(this.annotations)) });
+      if (this.undoStack.length > 50) {
+        this._freeSnap(this.undoStack.shift());
+      }
+      this._clearStack(this.redoStack);
+    }
+
+    _makeFullSnap() {
       const copy = document.createElement('canvas');
       copy.width = this.baseCanvas.width;
       copy.height = this.baseCanvas.height;
       copy.getContext('2d').drawImage(this.baseCanvas, 0, 0);
-      return { canvas: copy, annotations: JSON.parse(JSON.stringify(this.annotations)) };
+      return {
+        type: 'full',
+        canvas: copy,
+        annotations: JSON.parse(JSON.stringify(this.annotations)),
+        adjust: { ...this.adjust }
+      };
     }
 
-    _restore(snap) {
-      this.baseCanvas.width = snap.canvas.width;
-      this.baseCanvas.height = snap.canvas.height;
-      this.inkCanvas.width = snap.canvas.width;
-      this.inkCanvas.height = snap.canvas.height;
-      this.baseCtx.drawImage(snap.canvas, 0, 0);
-      this.annotations = snap.annotations;
+    _pushFullUndo() {
+      if (!this.baseCanvas.width) return;
+      this.undoStack.push(this._makeFullSnap());
+      this._pruneFullSnapshots();
+      this._clearStack(this.redoStack);
+    }
+
+    _applySnap(snap, targetOtherStack) {
+      if (snap.type === 'ink') {
+        targetOtherStack.push({ type: 'ink', annotations: JSON.parse(JSON.stringify(this.annotations)) });
+        this.annotations = snap.annotations;
+      } else {
+        targetOtherStack.push(this._makeFullSnap());
+        this.baseCanvas.width = snap.canvas.width;
+        this.baseCanvas.height = snap.canvas.height;
+        this.inkCanvas.width = snap.canvas.width;
+        this.inkCanvas.height = snap.canvas.height;
+        this.baseCtx.drawImage(snap.canvas, 0, 0);
+        this.annotations = snap.annotations;
+        this.adjust = snap.adjust ? { ...snap.adjust } : { ...DEFAULT_ADJUST };
+        this.baseCanvas.style.filter = this._filterCss();
+        this._freeSnap(snap);
+      }
       this.inkCtrl.redraw();
       this._syncCropOverlay();
       this.onChange(this.getInfo());
     }
 
-    _pushUndo() {
-      if (!this.baseCanvas.width) return;
-      this.undoStack.push(this._snapshot());
-      if (this.undoStack.length > 20) this.undoStack.shift();
-      this.redoStack = [];
-    }
-
     undo() {
-      if (!this.undoStack.length) return;
-      this.redoStack.push(this._snapshot());
-      this._restore(this.undoStack.pop());
+      if (!this.undoStack.length) return false;
+      this._applySnap(this.undoStack.pop(), this.redoStack);
+      return true;
     }
 
     redo() {
-      if (!this.redoStack.length) return;
-      this.undoStack.push(this._snapshot());
-      this._restore(this.redoStack.pop());
+      if (!this.redoStack.length) return false;
+      this._applySnap(this.redoStack.pop(), this.undoStack);
+      return true;
+    }
+
+    clearAnnotations() {
+      if (!this.annotations.length) return false;
+      this._pushInkUndo();
+      this.annotations = [];
+      this.inkCtrl.redraw();
+      this.onChange(this.getInfo());
+      return true;
+    }
+
+    _isDefaultAdjust() {
+      return this.adjust.brightness === 100
+        && this.adjust.contrast === 100
+        && this.adjust.saturate === 100
+        && this.adjust.grayscale === 0;
+    }
+
+    _filterCss() {
+      if (this._isDefaultAdjust()) return 'none';
+      const a = this.adjust;
+      return `brightness(${a.brightness}%) contrast(${a.contrast}%) saturate(${a.saturate}%) grayscale(${a.grayscale}%)`;
+    }
+
+    setAdjustments(partial = {}) {
+      this.adjust = {
+        brightness: Number(partial.brightness ?? this.adjust.brightness),
+        contrast: Number(partial.contrast ?? this.adjust.contrast),
+        saturate: Number(partial.saturate ?? this.adjust.saturate),
+        grayscale: Number(partial.grayscale ?? this.adjust.grayscale)
+      };
+      this.baseCanvas.style.filter = this._filterCss();
+    }
+
+    resetAdjustments() {
+      this.adjust = { ...DEFAULT_ADJUST };
+      this.baseCanvas.style.filter = 'none';
+    }
+
+    applyAdjustments() {
+      if (!this.baseCanvas.width || this._isDefaultAdjust()) return false;
+      this._pushFullUndo();
+      const tmp = document.createElement('canvas');
+      tmp.width = this.baseCanvas.width;
+      tmp.height = this.baseCanvas.height;
+      const tctx = tmp.getContext('2d');
+      tctx.filter = this._filterCss();
+      tctx.drawImage(this.baseCanvas, 0, 0);
+      this.baseCtx.clearRect(0, 0, this.baseCanvas.width, this.baseCanvas.height);
+      this.baseCtx.drawImage(tmp, 0, 0);
+      tmp.width = 0; tmp.height = 0;
+      this.resetAdjustments();
+      this.inkCtrl.redraw();
+      this.onChange(this.getInfo());
+      return true;
     }
 
     getInfo() {
@@ -95,6 +204,8 @@
       const url = URL.createObjectURL(file);
       try {
         const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = url; });
+        this._clearStack(this.undoStack);
+        this._clearStack(this.redoStack);
         this.fileName = file.name || 'image.png';
         this.baseCanvas.width = img.naturalWidth;
         this.baseCanvas.height = img.naturalHeight;
@@ -102,8 +213,7 @@
         this.inkCanvas.height = img.naturalHeight;
         this.baseCtx.drawImage(img, 0, 0);
         this.annotations = [];
-        this.undoStack = [];
-        this.redoStack = [];
+        this.resetAdjustments();
         this.inkCtrl.redraw();
         this.crop = { x: 0.08, y: 0.08, w: 0.84, h: 0.84 };
         this._syncCropOverlay();
@@ -118,12 +228,17 @@
       out.width = targetW || this.baseCanvas.width;
       out.height = targetH || this.baseCanvas.height;
       const ctx = out.getContext('2d');
+      ctx.save();
+      const filter = this._filterCss();
+      if (filter !== 'none') ctx.filter = filter;
       ctx.drawImage(this.baseCanvas, 0, 0, out.width, out.height);
+      ctx.restore();
       if (this.annotations.length) {
         const inkTmp = document.createElement('canvas');
         inkTmp.width = out.width; inkTmp.height = out.height;
         global.InksheetInk.drawAnnotations(inkTmp.getContext('2d'), this.annotations, out.width, out.height, { sourceCanvas: this.baseCanvas });
         ctx.drawImage(inkTmp, 0, 0);
+        inkTmp.width = 0; inkTmp.height = 0;
       }
       return out;
     }
@@ -131,7 +246,8 @@
     setCropMode(active) {
       this.cropActive = !!active;
       this.cropOverlay.style.display = active && this.baseCanvas.width ? 'block' : 'none';
-      this.inkCanvas.style.pointerEvents = active ? 'none' : 'auto';
+      if (this.inkCtrl && this.inkCtrl.setInteractive) this.inkCtrl.setInteractive(!active);
+      else this.inkCanvas.style.pointerEvents = active ? 'none' : 'auto';
       if (active) this._syncCropOverlay();
     }
 
@@ -158,11 +274,12 @@
       const pw = Math.max(1, Math.round(c.w * this.baseCanvas.width));
       const ph = Math.max(1, Math.round(c.h * this.baseCanvas.height));
       if (this.cropBadge) this.cropBadge.textContent = `${pw} × ${ph} px`;
+      this.onCropChange(pw, ph);
     }
 
     applyCrop(targetPxW = 0, targetPxH = 0) {
       if (!this.baseCanvas.width) return;
-      this._pushUndo();
+      this._pushFullUndo();
       const flat = this._flattenToCanvas();
       const sx = Math.round(this.crop.x * flat.width);
       const sy = Math.round(this.crop.y * flat.height);
@@ -177,7 +294,9 @@
       this.inkCanvas.height = dh;
       this.baseCtx.imageSmoothingQuality = 'high';
       this.baseCtx.drawImage(flat, sx, sy, sw, sh, 0, 0, dw, dh);
+      flat.width = 0; flat.height = 0;
       this.annotations = [];
+      this.resetAdjustments();
       this.crop = { x: 0.08, y: 0.08, w: 0.84, h: 0.84 };
       this.inkCtrl.redraw();
       this._syncCropOverlay();
@@ -186,7 +305,7 @@
 
     applyPixelResize(tw, th) {
       if (!this.baseCanvas.width || tw <= 0 || th <= 0) return;
-      this._pushUndo();
+      this._pushFullUndo();
       const flat = this._flattenToCanvas();
       this.baseCanvas.width = Math.round(tw);
       this.baseCanvas.height = Math.round(th);
@@ -194,7 +313,9 @@
       this.inkCanvas.height = Math.round(th);
       this.baseCtx.imageSmoothingQuality = 'high';
       this.baseCtx.drawImage(flat, 0, 0, this.baseCanvas.width, this.baseCanvas.height);
+      flat.width = 0; flat.height = 0;
       this.annotations = [];
+      this.resetAdjustments();
       this.inkCtrl.redraw();
       this._syncCropOverlay();
       this.onChange(this.getInfo());
@@ -202,7 +323,7 @@
 
     transform(op) {
       if (!this.baseCanvas.width) return;
-      this._pushUndo();
+      this._pushFullUndo();
       const flat = this._flattenToCanvas();
       const w = flat.width, h = flat.height;
       const swap = op === 'rotL' || op === 'rotR';
@@ -219,7 +340,9 @@
       else if (op === 'flipV') ctx.scale(1, -1);
       ctx.drawImage(flat, -w / 2, -h / 2);
       ctx.restore();
+      flat.width = 0; flat.height = 0;
       this.annotations = [];
+      this.resetAdjustments();
       this.inkCtrl.redraw();
       this._syncCropOverlay();
       this.onChange(this.getInfo());
@@ -227,15 +350,31 @@
 
     async exportBlob(format = 'image/webp', quality = 0.88) {
       const flat = this._flattenToCanvas();
-      if (format === 'image/jpeg') {
-        const bg = document.createElement('canvas');
-        bg.width = flat.width; bg.height = flat.height;
-        const bx = bg.getContext('2d');
-        bx.fillStyle = '#FFFFFF'; bx.fillRect(0, 0, bg.width, bg.height);
-        bx.drawImage(flat, 0, 0);
-        return new Promise((r) => bg.toBlob(r, 'image/jpeg', quality));
+      try {
+        if (format === 'image/jpeg') {
+          const bg = document.createElement('canvas');
+          bg.width = flat.width; bg.height = flat.height;
+          const bx = bg.getContext('2d');
+          bx.fillStyle = '#FFFFFF'; bx.fillRect(0, 0, bg.width, bg.height);
+          bx.drawImage(flat, 0, 0);
+          const blob = await new Promise((r) => bg.toBlob(r, 'image/jpeg', quality));
+          bg.width = 0; bg.height = 0;
+          return blob;
+        }
+        return await new Promise((r) => flat.toBlob(r, format, quality));
+      } finally {
+        flat.width = 0; flat.height = 0;
       }
-      return new Promise((r) => flat.toBlob(r, format, quality));
+    }
+
+    async copyToClipboard() {
+      if (!this.baseCanvas.width) throw new Error('请先导入图片');
+      if (!navigator.clipboard || typeof ClipboardItem === 'undefined') {
+        throw new Error('当前环境不支持直接复制图片');
+      }
+      const blob = await this.exportBlob('image/png', 1);
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      return blob.size;
     }
 
     async exportSinglePagePdf() {
@@ -273,9 +412,17 @@
           if (hd.includes('e')) { w = Math.max(0.05, Math.min(1 - x, w + dx)); }
           if (hd.includes('n')) { const ny = Math.max(0, Math.min(y + h - 0.05, y + dy)); h += (y - ny); y = ny; }
           if (hd.includes('s')) { h = Math.max(0.05, Math.min(1 - y, h + dy)); }
+
           if (this.cropRatio && this.baseCanvas.width && this.baseCanvas.height) {
             const normAspect = this.cropRatio / (this.baseCanvas.width / this.baseCanvas.height);
-            h = Math.min(1 - y, w / normAspect);
+            const verticalOnly = (hd === 'n' || hd === 's');
+            if (verticalOnly) {
+              w = h * normAspect;
+              if (x + w > 1) { w = 1 - x; h = w / normAspect; }
+            } else {
+              h = w / normAspect;
+              if (y + h > 1) { h = 1 - y; w = h * normAspect; }
+            }
           }
         }
         this.crop = { x, y, w, h };

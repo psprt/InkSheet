@@ -2,9 +2,11 @@
  * InkSheet — Anti-Memory-Leak Virtualized PDF Studio & iLovePDF Engine
  * - Strict bounded LRU Canvas Pool (MAX_LIVE_CANVASES = 8)
  * - Immediate GPU/RAM buffer freeing (canvas.width = canvas.height = 0) on eviction
- * - IntersectionObserver lazy rendering
- * - Native vector PDF export via pdf-lib (with high-DPI CJK text overlay fallback)
- * - Merge, Split/Extract, Delete, Reorder, Rotate, Insert Blank, Compress (lossless/raster), Convert
+ * - RAM-safe sequential miniature page thumbnails via single recycled temp canvas
+ * - IntersectionObserver lazy rendering + active page scroll tracking
+ * - Rotation-accurate native vector PDF export (0°/90°/180°/270°) via pdf-lib
+ * - Optional watermark & page numbering stamps on export
+ * - Merge, Split/Extract, Duplicate, Delete, Reorder, Rotate, Insert Blank, Clear Ink, Compress, Convert
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
@@ -48,6 +50,45 @@
     return Array.from(out).sort((a, b) => a - b);
   }
 
+  /**
+   * Map normalized display coords (0..1, top-left origin) to unrotated PDF coords (bottom-left origin)
+   * accounting for PDF /Rotate clockwise angle (0, 90, 180, 270).
+   */
+  function makeCoordMapper(W, H, effRot) {
+    const r = ((effRot % 360) + 360) % 360;
+    if (r === 90) return (nx, ny) => ({ x: ny * W, y: nx * H });
+    if (r === 180) return (nx, ny) => ({ x: (1 - nx) * W, y: ny * H });
+    if (r === 270) return (nx, ny) => ({ x: (1 - ny) * W, y: (1 - nx) * H });
+    return (nx, ny) => ({ x: nx * W, y: (1 - ny) * H });
+  }
+
+  /**
+   * Render a crisp upright PNG canvas counter-rotated by -effRot so pdf-lib's drawImage
+   * displays upright after PDF's CW /Rotate transform.
+   */
+  async function embedCounterRotatedCanvas(outDoc, srcCanvas, effRot) {
+    const r = ((effRot % 360) + 360) % 360;
+    let outCanvas = srcCanvas;
+    let tempCanvas = null;
+
+    if (r !== 0) {
+      tempCanvas = document.createElement('canvas');
+      const swap = r === 90 || r === 270;
+      tempCanvas.width = swap ? srcCanvas.height : srcCanvas.width;
+      tempCanvas.height = swap ? srcCanvas.width : srcCanvas.height;
+      const tctx = tempCanvas.getContext('2d');
+      tctx.translate(tempCanvas.width / 2, tempCanvas.height / 2);
+      tctx.rotate((-r * Math.PI) / 180);
+      tctx.drawImage(srcCanvas, -srcCanvas.width / 2, -srcCanvas.height / 2);
+      outCanvas = tempCanvas;
+    }
+
+    const blob = await new Promise((res) => outCanvas.toBlob(res, 'image/png'));
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    if (tempCanvas) { tempCanvas.width = 0; tempCanvas.height = 0; }
+    return outDoc.embedPng(bytes);
+  }
+
   class InksheetPdfStudio {
     constructor(opts) {
       this.viewportEl = opts.viewportEl;
@@ -63,14 +104,18 @@
       this.zoom = 1.15;
       this.maxLive = MAX_LIVE_CANVASES;
 
-      // Page model: [{ id, srcIndex (0-based or -1 blank), widthPt, heightPt, rotation, annotations: [] }]
+      // Page model: [{ id, srcIndex (0-based or -1 blank), widthPt, heightPt, rotation, annotations: [], thumbUrl }]
       this.pages = [];
       this.activePageIdx = 0;
 
       // LRU tracking: array of pageId strings (most recently used at end)
-      this.liveSlots = new Map(); // pageId -> { slot, pdfCanvas, inkCanvas, renderTask, inkCtrl, scale }
+      this.liveSlots = new Map(); // pageId -> { slot, pdfCanvas, inkCanvas, renderTask, inkCtrl, rendered }
       this.lru = [];
       this.observer = null;
+
+      // Thumbnail generation token (cancels stale loop on reload)
+      this._thumbToken = 0;
+      this._scrollBound = false;
 
       // Undo / Redo snapshots (lightweight JSON of annotations arrays)
       this.undoStack = [];
@@ -97,6 +142,7 @@
       const snap = this.undoStack.pop();
       snap.forEach((anns, i) => { if (this.pages[i]) this.pages[i].annotations = anns; });
       this._redrawLiveInk();
+      this.renderThumbs();
       this._emitStats();
       return true;
     }
@@ -107,6 +153,7 @@
       const snap = this.redoStack.pop();
       snap.forEach((anns, i) => { if (this.pages[i]) this.pages[i].annotations = anns; });
       this._redrawLiveInk();
+      this.renderThumbs();
       this._emitStats();
       return true;
     }
@@ -114,6 +161,14 @@
     _redrawLiveInk() {
       for (const info of this.liveSlots.values()) {
         if (info.inkCtrl) info.inkCtrl.redraw();
+      }
+    }
+
+    syncInteractiveTool() {
+      const ts = this.getToolState();
+      const interactive = !ts || ts.tool !== 'pan';
+      for (const info of this.liveSlots.values()) {
+        if (info.inkCtrl && info.inkCtrl.setInteractive) info.inkCtrl.setInteractive(interactive);
       }
     }
 
@@ -132,6 +187,7 @@
     _emitStats() {
       this.onStats({
         pageCount: this.pages.length,
+        activePage: this.pages.length ? this.activePageIdx + 1 : 0,
         activeCanvases: this._activeCanvasCount(),
         maxCanvases: this.maxLive,
         inkCount: this._totalAnnotations(),
@@ -140,7 +196,42 @@
       });
     }
 
+    _bindScrollTracker() {
+      if (this._scrollBound || !this.viewportEl) return;
+      this._scrollBound = true;
+      let raf = 0;
+      this.viewportEl.addEventListener('scroll', () => {
+        if (raf) return;
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          if (!this.pages.length) return;
+          const vpRect = this.viewportEl.getBoundingClientRect();
+          const centerY = vpRect.top + vpRect.height * 0.45;
+          let bestIdx = this.activePageIdx;
+          let bestDist = Infinity;
+          this.viewportEl.querySelectorAll('.pdf-page-slot').forEach((el) => {
+            const r = el.getBoundingClientRect();
+            const d = Math.abs((r.top + r.bottom) * 0.5 - centerY);
+            if (d < bestDist) {
+              bestDist = d;
+              bestIdx = Number(el.dataset.pageIdx || 0);
+            }
+          });
+          if (bestIdx !== this.activePageIdx) {
+            this.activePageIdx = bestIdx;
+            if (this.thumbsEl) {
+              this.thumbsEl.querySelectorAll('.thumb-item').forEach((item, i) => {
+                item.classList.toggle('active', i === bestIdx);
+              });
+            }
+            this._emitStats();
+          }
+        });
+      }, { passive: true });
+    }
+
     async destroyDoc() {
+      this._thumbToken++;
       if (this.observer) { this.observer.disconnect(); this.observer = null; }
       for (const pageId of Array.from(this.liveSlots.keys())) {
         this._evictSlot(pageId, true);
@@ -173,15 +264,18 @@
           widthPt: vp.width,
           heightPt: vp.height,
           rotation: 0,
-          annotations: (oldAnns && oldAnns[i - 1]) ? oldAnns[i - 1] : []
+          annotations: (oldAnns && oldAnns[i - 1]) ? oldAnns[i - 1] : [],
+          thumbUrl: null
         });
       }
       this.pages = pages;
       this.activePageIdx = 0;
       if (!preserveAnnotations) { this.undoStack = []; this.redoStack = []; }
+      this._bindScrollTracker();
       this.renderLayout();
       this.renderThumbs();
       this._emitStats();
+      this._queueThumbGeneration();
       return { pageCount: this.pages.length };
     }
 
@@ -199,6 +293,17 @@
       this.setZoom(Math.min(2.2, avail / effW));
     }
 
+    jumpToPage(pageNum1Based) {
+      if (!this.pages.length) return;
+      const idx = Math.max(0, Math.min(this.pages.length - 1, Math.round(Number(pageNum1Based) || 1) - 1));
+      this.activePageIdx = idx;
+      const p = this.pages[idx];
+      const slot = this.viewportEl.querySelector(`[data-page-id="${p.id}"]`);
+      if (slot) slot.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      this.renderThumbs();
+      this._emitStats();
+    }
+
     renderLayout() {
       if (this.observer) { this.observer.disconnect(); this.observer = null; }
       for (const pageId of Array.from(this.liveSlots.keys())) this._evictSlot(pageId, true);
@@ -207,7 +312,7 @@
       this.viewportEl.innerHTML = '';
 
       if (!this.pages.length) {
-        this.viewportEl.innerHTML = '<div class="pdf-empty">点击左上角「导入 PDF」开始浏览、涂鸦、合并、拆分或压缩文档 · 全程本地处理零上传</div>';
+        this.viewportEl.innerHTML = '<div class="pdf-empty">点击右上角「导入」选择 PDF（或直接拖入），支持矢量涂鸦、行内中文文字、双模式橡皮、页面重排/复制/旋转/删除、合并拆分压缩及水印导出。<br />采用有界 LRU 画布池，彻底杜绝大 PDF 内存泄露。</div>';
         return;
       }
 
@@ -255,12 +360,14 @@
           getAnnotations: () => p.annotations,
           setAnnotations: (next) => { p.annotations = next; },
           onBeforeMutate: () => { this.activePageIdx = idx; this._pushUndo(); },
-          onCommit: () => this._emitStats()
+          onCommit: () => { this.renderThumbs(); this._emitStats(); }
         });
 
         this.liveSlots.set(p.id, { slot, pdfCanvas, inkCanvas, renderTask: null, inkCtrl, rendered: false });
         this.observer.observe(slot);
       });
+
+      this.syncInteractiveTool();
 
       // Eagerly render first 2 visible pages so initial paint is instant
       for (let i = 0; i < Math.min(2, this.pages.length); i++) {
@@ -285,7 +392,6 @@
         try { info.renderTask.cancel(); } catch (_) {}
         info.renderTask = null;
       }
-      // Explicitly zero backing stores to release RAM/GPU buffers immediately!
       info.pdfCanvas.width = 0;
       info.pdfCanvas.height = 0;
       info.inkCanvas.width = 0;
@@ -338,16 +444,80 @@
       this._emitStats();
     }
 
+    /**
+     * Sequentially generate tiny JPEG dataURL thumbnails using ONE recycled temporary canvas.
+     * Canvas is zeroed after every page so memory never spikes.
+     */
+    async _queueThumbGeneration() {
+      const token = ++this._thumbToken;
+      const targetW = 108;
+      const tmp = document.createElement('canvas');
+      try {
+        for (let i = 0; i < this.pages.length; i++) {
+          if (token !== this._thumbToken) break;
+          const p = this.pages[i];
+          if (!p || p.thumbUrl) continue;
+
+          const effW = (p.rotation % 180 === 0) ? p.widthPt : p.heightPt;
+          const effH = (p.rotation % 180 === 0) ? p.heightPt : p.widthPt;
+          const sc = targetW / Math.max(1, effW);
+
+          if (p.srcIndex < 0) {
+            tmp.width = targetW;
+            tmp.height = Math.max(24, Math.round(effH * sc));
+            const tx = tmp.getContext('2d');
+            tx.fillStyle = '#FFFFFF';
+            tx.fillRect(0, 0, tmp.width, tmp.height);
+            p.thumbUrl = tmp.toDataURL('image/jpeg', 0.65);
+          } else if (this.pdfDoc) {
+            try {
+              const pdfPage = await this.pdfDoc.getPage(p.srcIndex + 1);
+              if (token !== this._thumbToken) break;
+              const vp = pdfPage.getViewport({ scale: sc, rotation: (pdfPage.rotate + p.rotation) % 360 });
+              tmp.width = Math.max(24, Math.round(vp.width));
+              tmp.height = Math.max(24, Math.round(vp.height));
+              const tx = tmp.getContext('2d');
+              tx.fillStyle = '#FFFFFF';
+              tx.fillRect(0, 0, tmp.width, tmp.height);
+              await pdfPage.render({ canvasContext: tx, viewport: vp }).promise;
+              p.thumbUrl = tmp.toDataURL('image/jpeg', 0.65);
+            } catch (_) {}
+          }
+          // Free backing store immediately after every thumbnail
+          tmp.width = 0;
+          tmp.height = 0;
+
+          if (p.thumbUrl && this.thumbsEl) {
+            const imgWrap = this.thumbsEl.querySelector(`[data-thumb-id="${p.id}"]`);
+            if (imgWrap) {
+              imgWrap.innerHTML = `<img src="${p.thumbUrl}" alt="P${i + 1}" />`;
+            }
+          }
+          // Yield to UI thread
+          await new Promise((r) => setTimeout(r, 12));
+        }
+      } finally {
+        tmp.width = 0;
+        tmp.height = 0;
+      }
+    }
+
     renderThumbs() {
       if (!this.thumbsEl) return;
       this.thumbsEl.innerHTML = '';
       this.pages.forEach((p, idx) => {
+        const effW = (p.rotation % 180 === 0) ? p.widthPt : p.heightPt;
+        const effH = (p.rotation % 180 === 0) ? p.heightPt : p.widthPt;
+        const aspect = Math.max(0.5, Math.min(2, effW / Math.max(1, effH)));
+
         const card = document.createElement('div');
         card.className = `thumb-item ${idx === this.activePageIdx ? 'active' : ''}`;
         card.innerHTML = `
-          <div class="thumb-head"><span>P${idx + 1}${p.srcIndex < 0 ? ' (空白)' : ''}</span><span style="font-family:var(--mono);font-size:10px;opacity:.7;">${p.annotations.length ? p.annotations.length + '✎' : (p.rotation ? p.rotation + '°' : '')}</span></div>
+          <div class="thumb-head"><span>P${idx + 1}${p.srcIndex < 0 ? ' (空)' : ''}</span><span style="font-family:var(--mono);font-size:10px;opacity:.75;">${p.annotations.length ? p.annotations.length + '✎' : (p.rotation ? p.rotation + '°' : '')}</span></div>
+          <div class="thumb-preview-wrap" data-thumb-id="${p.id}" style="aspect-ratio:${aspect.toFixed(3)};">${p.thumbUrl ? `<img src="${p.thumbUrl}" alt="P${idx + 1}" />` : ''}</div>
           <div class="thumb-acts">
             <button type="button" data-a="rot" title="旋转90°">↻</button>
+            <button type="button" data-a="dup" title="复制页面">⧉</button>
             <button type="button" data-a="up" title="上移">↑</button>
             <button type="button" data-a="dn" title="下移">↓</button>
             <button type="button" data-a="del" title="删除">✕</button>
@@ -358,8 +528,10 @@
           const slot = this.viewportEl.querySelector(`[data-page-id="${p.id}"]`);
           if (slot) slot.scrollIntoView({ behavior: 'smooth', block: 'center' });
           this.renderThumbs();
+          this._emitStats();
         };
         card.querySelector('[data-a="rot"]').onclick = () => this.rotatePage(idx, 90);
+        card.querySelector('[data-a="dup"]').onclick = () => this.duplicatePage(idx);
         card.querySelector('[data-a="up"]').onclick = () => this.movePage(idx, -1);
         card.querySelector('[data-a="dn"]').onclick = () => this.movePage(idx, 1);
         card.querySelector('[data-a="del"]').onclick = () => this.deletePage(idx);
@@ -370,7 +542,26 @@
     rotatePage(idx, deg = 90) {
       if (!this.pages[idx]) return;
       this.pages[idx].rotation = (this.pages[idx].rotation + deg + 360) % 360;
+      this.pages[idx].thumbUrl = null;
       this.renderLayout(); this.renderThumbs(); this._emitStats();
+      this._queueThumbGeneration();
+    }
+    duplicatePage(idx) {
+      if (!this.pages[idx]) return;
+      const src = this.pages[idx];
+      const copy = {
+        id: InksheetInk.uid(),
+        srcIndex: src.srcIndex,
+        widthPt: src.widthPt,
+        heightPt: src.heightPt,
+        rotation: src.rotation,
+        annotations: JSON.parse(JSON.stringify(src.annotations || [])),
+        thumbUrl: src.thumbUrl
+      };
+      this.pages.splice(idx + 1, 0, copy);
+      this.activePageIdx = idx + 1;
+      this.renderLayout(); this.renderThumbs(); this._emitStats();
+      if (!copy.thumbUrl) this._queueThumbGeneration();
     }
     movePage(idx, delta) {
       const target = idx + delta;
@@ -389,17 +580,33 @@
     insertBlankPage(afterIdx = null) {
       const ref = this.pages[this.activePageIdx] || { widthPt: 595, heightPt: 842 };
       const pos = afterIdx === null ? this.activePageIdx + 1 : afterIdx;
-      this.pages.splice(pos, 0, { id: InksheetInk.uid(), srcIndex: -1, widthPt: ref.widthPt, heightPt: ref.heightPt, rotation: 0, annotations: [] });
+      this.pages.splice(pos, 0, { id: InksheetInk.uid(), srcIndex: -1, widthPt: ref.widthPt, heightPt: ref.heightPt, rotation: 0, annotations: [], thumbUrl: null });
       this.renderLayout(); this.renderThumbs(); this._emitStats();
+      this._queueThumbGeneration();
+    }
+    clearPageAnnotations(idx = this.activePageIdx) {
+      const p = this.pages[idx];
+      if (!p || !p.annotations || !p.annotations.length) return false;
+      this._pushUndo();
+      p.annotations = [];
+      this._redrawLiveInk();
+      this.renderThumbs();
+      this._emitStats();
+      return true;
     }
 
-    /* ---------------- Real Native Vector PDF Export ---------------- */
+    /* ---------------- Rotation-Accurate Native Vector PDF Export ---------------- */
     async exportAnnotatedPdf(opts = {}) {
       const { PDFDocument, rgb, degrees } = global.PDFLib;
       const outDoc = await PDFDocument.create();
       const srcDoc = this.sourceBytes ? await PDFDocument.load(this.sourceBytes, { ignoreEncryption: true }) : null;
+      const watermarkText = String(opts.watermarkText || '').trim();
+      const watermarkOpacity = Math.max(0.04, Math.min(0.85, Number(opts.watermarkOpacity ?? 0.18)));
+      const addPageNumbers = !!opts.addPageNumbers;
+      const watermarkCache = new Map();
 
-      for (const p of this.pages) {
+      for (let pageIdx = 0; pageIdx < this.pages.length; pageIdx++) {
+        const p = this.pages[pageIdx];
         let outPage;
         if (p.srcIndex >= 0 && srcDoc) {
           const [copied] = await outDoc.copyPages(srcDoc, [p.srcIndex]);
@@ -412,78 +619,160 @@
           outPage = outDoc.addPage([p.widthPt || 595, p.heightPt || 842]);
         }
 
-        if (opts.skipInk || !p.annotations?.length) continue;
-        const { width, height } = outPage.getSize();
-        const baseUnit = Math.min(width, height);
+        const { width: W, height: H } = outPage.getSize();
+        const effRot = ((outPage.getRotation().angle % 360) + 360) % 360;
+        const dispW = (effRot % 180 === 0) ? W : H;
+        const dispH = (effRot % 180 === 0) ? H : W;
+        const baseUnit = Math.min(dispW, dispH);
+        const mapPt = makeCoordMapper(W, H, effRot);
 
-        for (const ann of p.annotations) {
-          const c = hexToRgb01(ann.color || '#0284C7');
-          const color = rgb(c.r, c.g, c.b);
-          const lw = Math.max(0.8, (ann.width || 0.004) * baseUnit);
+        const drawDisplayRectImage = async (canvas, nx, ny, dwPt, dhPt, opacity = 1) => {
+          const img = await embedCounterRotatedCanvas(outDoc, canvas, effRot);
+          const c0 = mapPt(nx, ny);
+          const c1 = mapPt(nx + dwPt / Math.max(1, dispW), ny + dhPt / Math.max(1, dispH));
+          const minX = Math.min(c0.x, c1.x);
+          const minY = Math.min(c0.y, c1.y);
+          outPage.drawImage(img, {
+            x: minX,
+            y: minY,
+            width: Math.abs(c1.x - c0.x),
+            height: Math.abs(c1.y - c0.y),
+            opacity
+          });
+        };
 
-          if ((ann.tool === 'pen' || ann.tool === 'highlighter') && ann.points?.length) {
-            const isHL = ann.tool === 'highlighter';
-            const op = isHL ? (ann.opacity ?? 0.36) : (ann.opacity ?? 1);
-            const thick = isHL ? Math.max(6, lw * 3.4) : lw;
-            for (let i = 1; i < ann.points.length; i++) {
-              const a = ann.points[i - 1], b = ann.points[i];
+        if (!opts.skipInk && p.annotations?.length) {
+          for (const ann of p.annotations) {
+            const c = hexToRgb01(ann.color || '#0284C7');
+            const color = rgb(c.r, c.g, c.b);
+            const lw = Math.max(0.8, (ann.width || 0.004) * baseUnit);
+
+            if ((ann.tool === 'pen' || ann.tool === 'highlighter') && ann.points?.length) {
+              const isHL = ann.tool === 'highlighter';
+              const op = isHL ? (ann.opacity ?? 0.36) : (ann.opacity ?? 1);
+              const thick = isHL ? Math.max(6, lw * 3.4) : lw;
+              for (let i = 1; i < ann.points.length; i++) {
+                const a = ann.points[i - 1], b = ann.points[i];
+                outPage.drawLine({
+                  start: mapPt(a.x, a.y),
+                  end: mapPt(b.x, b.y),
+                  thickness: thick, color, opacity: op
+                });
+              }
+            } else if (ann.tool === 'line' || ann.tool === 'arrow') {
               outPage.drawLine({
-                start: { x: a.x * width, y: (1 - a.y) * height },
-                end: { x: b.x * width, y: (1 - b.y) * height },
-                thickness: thick, color, opacity: op
+                start: mapPt(ann.x1, ann.y1),
+                end: mapPt(ann.x2, ann.y2),
+                thickness: lw, color, opacity: ann.opacity ?? 1
               });
+              if (ann.tool === 'arrow') {
+                // Compute arrowhead wings in display pixel space, then map back through mapPt
+                const dx = (ann.x2 - ann.x1) * dispW;
+                const dy = (ann.y2 - ann.y1) * dispH;
+                const ang = Math.atan2(dy, dx);
+                const hl = Math.max(6, lw * 4);
+                const w1 = { x: ann.x2 - (hl * Math.cos(ang - 0.45)) / dispW, y: ann.y2 - (hl * Math.sin(ang - 0.45)) / dispH };
+                const w2 = { x: ann.x2 - (hl * Math.cos(ang + 0.45)) / dispW, y: ann.y2 - (hl * Math.sin(ang + 0.45)) / dispH };
+                const tip = mapPt(ann.x2, ann.y2);
+                outPage.drawLine({ start: tip, end: mapPt(w1.x, w1.y), thickness: lw, color, opacity: ann.opacity ?? 1 });
+                outPage.drawLine({ start: tip, end: mapPt(w2.x, w2.y), thickness: lw, color, opacity: ann.opacity ?? 1 });
+              }
+            } else if (ann.tool === 'rect') {
+              const x1 = Math.min(ann.x1, ann.x2), x2 = Math.max(ann.x1, ann.x2);
+              const y1 = Math.min(ann.y1, ann.y2), y2 = Math.max(ann.y1, ann.y2);
+              const pTL = mapPt(x1, y1), pTR = mapPt(x2, y1), pBR = mapPt(x2, y2), pBL = mapPt(x1, y2);
+              const op = ann.opacity ?? 1;
+              outPage.drawLine({ start: pTL, end: pTR, thickness: lw, color, opacity: op });
+              outPage.drawLine({ start: pTR, end: pBR, thickness: lw, color, opacity: op });
+              outPage.drawLine({ start: pBR, end: pBL, thickness: lw, color, opacity: op });
+              outPage.drawLine({ start: pBL, end: pTL, thickness: lw, color, opacity: op });
+            } else if (ann.tool === 'ellipse') {
+              const cx = (ann.x1 + ann.x2) * 0.5;
+              const cy = (ann.y1 + ann.y2) * 0.5;
+              const rx = Math.abs(ann.x2 - ann.x1) * 0.5;
+              const ry = Math.abs(ann.y2 - ann.y1) * 0.5;
+              const segs = 36;
+              let prevPt = mapPt(cx + rx, cy);
+              for (let s = 1; s <= segs; s++) {
+                const a = (s / segs) * Math.PI * 2;
+                const curPt = mapPt(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry);
+                outPage.drawLine({ start: prevPt, end: curPt, thickness: lw, color, opacity: ann.opacity ?? 1 });
+                prevPt = curPt;
+              }
+            } else if (ann.tool === 'text' && ann.text) {
+              const fs = Math.max(10, Math.round((ann.fontSize || 0.026) * baseUnit));
+              const rawText = String(ann.text);
+              if (effRot === 0 && !hasNonLatin1(rawText) && !rawText.includes('\n')) {
+                outPage.drawText(rawText, { x: ann.x * W, y: (1 - ann.y) * H, size: fs, color, opacity: ann.opacity ?? 1 });
+              } else {
+                const lines = rawText.split('\n');
+                const tc = document.createElement('canvas');
+                const tx = tc.getContext('2d');
+                const fontPx = fs * 3;
+                const lineH = fontPx * 1.25;
+                tx.font = `600 ${fontPx}px -apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif`;
+                const maxW = lines.reduce((m, ln) => Math.max(m, tx.measureText(ln).width), 16);
+                tc.width = Math.max(12, Math.ceil(maxW + 18));
+                tc.height = Math.max(12, Math.ceil(lines.length * lineH + fontPx * 0.35));
+                tx.font = `600 ${fontPx}px -apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif`;
+                tx.fillStyle = ann.color || '#DC2626';
+                lines.forEach((ln, idx) => tx.fillText(ln, 6, fontPx * 1.0 + idx * lineH));
+                const dwPt = tc.width / 3;
+                const dhPt = tc.height / 3;
+                await drawDisplayRectImage(tc, ann.x, Math.max(0, ann.y - fs / Math.max(1, dispH)), dwPt, dhPt, ann.opacity ?? 1);
+                tc.width = 0; tc.height = 0;
+              }
             }
-          } else if (ann.tool === 'line' || ann.tool === 'arrow') {
-            const x1 = ann.x1 * width, y1 = (1 - ann.y1) * height;
-            const x2 = ann.x2 * width, y2 = (1 - ann.y2) * height;
-            outPage.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness: lw, color, opacity: ann.opacity ?? 1 });
-            if (ann.tool === 'arrow') {
-              const ang = Math.atan2(y2 - y1, x2 - x1);
-              const hl = Math.max(6, lw * 4);
-              outPage.drawLine({ start: { x: x2, y: y2 }, end: { x: x2 - hl * Math.cos(ang - 0.45), y: y2 - hl * Math.sin(ang - 0.45) }, thickness: lw, color });
-              outPage.drawLine({ start: { x: x2, y: y2 }, end: { x: x2 - hl * Math.cos(ang + 0.45), y: y2 - hl * Math.sin(ang + 0.45) }, thickness: lw, color });
+          }
+        }
+
+        // Optional diagonal watermark stamp (cached per page size & rotation)
+        if (watermarkText) {
+          const wmKey = `${Math.round(dispW)}x${Math.round(dispH)}x${effRot}`;
+          let wmImg = watermarkCache.get(wmKey);
+          if (!wmImg) {
+            const wc = document.createElement('canvas');
+            wc.width = Math.max(120, Math.round(dispW * 1.4));
+            wc.height = Math.max(120, Math.round(dispH * 1.4));
+            const wx = wc.getContext('2d');
+            wx.translate(wc.width / 2, wc.height / 2);
+            wx.rotate((-32 * Math.PI) / 180);
+            const fpx = Math.max(20, Math.round(Math.min(wc.width, wc.height) * 0.055));
+            wx.font = `700 ${fpx}px -apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif`;
+            wx.fillStyle = '#334155';
+            wx.textAlign = 'center';
+            wx.textBaseline = 'middle';
+            const stepX = Math.max(200, Math.round(wx.measureText(watermarkText).width + 110));
+            const stepY = Math.max(140, fpx * 4);
+            for (let y = -wc.height; y <= wc.height; y += stepY) {
+              for (let x = -wc.width; x <= wc.width; x += stepX) {
+                wx.fillText(watermarkText, x, y);
+              }
             }
-          } else if (ann.tool === 'rect') {
-            outPage.drawRectangle({
-              x: Math.min(ann.x1, ann.x2) * width,
-              y: (1 - Math.max(ann.y1, ann.y2)) * height,
-              width: Math.abs(ann.x2 - ann.x1) * width,
-              height: Math.abs(ann.y2 - ann.y1) * height,
-              borderColor: color, borderWidth: lw, borderOpacity: ann.opacity ?? 1
-            });
-          } else if (ann.tool === 'ellipse') {
-            outPage.drawEllipse({
-              x: ((ann.x1 + ann.x2) * 0.5) * width,
-              y: (1 - (ann.y1 + ann.y2) * 0.5) * height,
-              xScale: Math.max(1, Math.abs(ann.x2 - ann.x1) * width * 0.5),
-              yScale: Math.max(1, Math.abs(ann.y2 - ann.y1) * height * 0.5),
-              borderColor: color, borderWidth: lw, borderOpacity: ann.opacity ?? 1
-            });
-          } else if (ann.tool === 'text' && ann.text) {
-            const fs = Math.max(10, Math.round((ann.fontSize || 0.026) * baseUnit));
-            if (!hasNonLatin1(ann.text)) {
-              outPage.drawText(ann.text, { x: ann.x * width, y: (1 - ann.y) * height, size: fs, color, opacity: ann.opacity ?? 1 });
-            } else {
-              // CJK-safe transparent high-DPI PNG stamp
-              const tc = document.createElement('canvas');
-              const tx = tc.getContext('2d');
-              const fontPx = fs * 3;
-              tx.font = `600 ${fontPx}px -apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif`;
-              const m = tx.measureText(ann.text);
-              tc.width = Math.max(8, Math.ceil(m.width + 16));
-              tc.height = Math.max(8, Math.ceil(fontPx * 1.4));
-              tx.font = `600 ${fontPx}px -apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif`;
-              tx.fillStyle = ann.color || '#DC2626';
-              tx.fillText(ann.text, 4, fontPx * 1.05);
-              const pngBytes = new Uint8Array(await (await new Promise((r) => tc.toBlob(r, 'image/png'))).arrayBuffer());
-              const img = await outDoc.embedPng(pngBytes);
-              outPage.drawImage(img, {
-                x: ann.x * width,
-                y: (1 - ann.y) * height - (tc.height / 3) * 0.25,
-                width: tc.width / 3,
-                height: tc.height / 3
-              });
-            }
+            wmImg = await embedCounterRotatedCanvas(outDoc, wc, effRot);
+            wc.width = 0; wc.height = 0;
+            watermarkCache.set(wmKey, wmImg);
+          }
+          outPage.drawImage(wmImg, { x: 0, y: 0, width: W, height: H, opacity: watermarkOpacity });
+        }
+
+        // Optional centered footer page number
+        if (addPageNumbers) {
+          const lbl = `${pageIdx + 1} / ${this.pages.length}`;
+          if (effRot === 0) {
+            outPage.drawText(lbl, { x: W * 0.5 - lbl.length * 3, y: 18, size: 10, color: rgb(0.35, 0.38, 0.44), opacity: 0.85 });
+          } else {
+            const nc = document.createElement('canvas');
+            nc.width = 240; nc.height = 48;
+            const nx = nc.getContext('2d');
+            nx.font = '600 28px ui-monospace, Menlo, Consolas, monospace';
+            nx.fillStyle = '#475569';
+            nx.textAlign = 'center';
+            nx.textBaseline = 'middle';
+            nx.fillText(lbl, 120, 24);
+            const dwPt = 80, dhPt = 16;
+            await drawDisplayRectImage(nc, (dispW - dwPt) / 2 / dispW, (dispH - 32) / dispH, dwPt, dhPt, 0.85);
+            nc.width = 0; nc.height = 0;
           }
         }
       }
@@ -565,11 +854,14 @@
           ink.width = canvas.width; ink.height = canvas.height;
           InksheetInk.drawAnnotations(ink.getContext('2d'), p.annotations, ink.width, ink.height);
           ctx.drawImage(ink, 0, 0);
+          ink.width = 0; ink.height = 0;
         }
         const jpgBlob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', quality));
         const img = await out.embedJpg(new Uint8Array(await jpgBlob.arrayBuffer()));
-        const pg = out.addPage([p.widthPt, p.heightPt]);
-        pg.drawImage(img, { x: 0, y: 0, width: p.widthPt, height: p.heightPt });
+        const effW = (p.rotation % 180 === 0) ? p.widthPt : p.heightPt;
+        const effH = (p.rotation % 180 === 0) ? p.heightPt : p.widthPt;
+        const pg = out.addPage([effW, effH]);
+        pg.drawImage(img, { x: 0, y: 0, width: effW, height: effH });
         canvas.width = 0; canvas.height = 0;
       }
       const bytes = await out.save({ useObjectStreams: true });
@@ -600,6 +892,7 @@
           ink.width = canvas.width; ink.height = canvas.height;
           InksheetInk.drawAnnotations(ink.getContext('2d'), p.annotations, ink.width, ink.height);
           ctx.drawImage(ink, 0, 0);
+          ink.width = 0; ink.height = 0;
         }
         const blob = await new Promise((r) => canvas.toBlob(r, format, 0.9));
         entries.push({ path: `page-${String(i + 1).padStart(2, '0')}.${ext}`, bytes: new Uint8Array(await blob.arrayBuffer()) });

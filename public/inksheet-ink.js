@@ -1,13 +1,15 @@
 /**
  * InkSheet — Shared Low-Latency Vector Ink Engine (PDF Studio & Image Studio)
- * - Normalized [0..1] vector strokes (resolution & zoom independent!)
+ * - Normalized [0..1] vector strokes (resolution & zoom independent)
  * - Pointer Events + getCoalescedEvents() + quadratic midpoint Bezier smoothing
  * - Multiply-blend highlighter (underlying PDF text stays 100% sharp)
+ * - Inline floating textarea editor for CJK & multi-line text (no window.prompt)
  * - Dual-mode vector eraser:
  *     * `eraser-stroke`  (removes entire touched object)
- *     * `eraser-partial` (splits touched polyline into crisp surviving sub-segments)
+ *     * `eraser-partial` (densifies segments & splits touched polyline cleanly)
+ * - Live dashed eraser cursor ring & Shift-key angle/aspect snapping
+ * - Touch-friendly `pan` / `crop` mode via setInteractive(enabled)
  * - Mosaic privacy redaction brush (Image mode)
- * - CJK-safe text annotations
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
@@ -48,11 +50,42 @@
       return nx >= minX && nx <= maxX && ny >= minY && ny <= maxY;
     }
     if (ann.tool === 'text') {
-      const w = Math.max(0.06, (ann.text || '').length * 0.015);
-      const h = Math.max(0.03, (ann.fontSize || 0.028) * 1.4);
-      return nx >= ann.x - radius && nx <= ann.x + w + radius && ny >= ann.y - h - radius && ny <= ann.y + radius;
+      const lines = String(ann.text || '').split('\n');
+      const maxLen = lines.reduce((m, ln) => Math.max(m, ln.length), 1);
+      const fs = ann.fontSize || 0.028;
+      const w = Math.max(0.06, maxLen * fs * 0.65);
+      const hTop = fs * 1.1;
+      const hBot = Math.max(0, lines.length - 1) * fs * 1.25 + fs * 0.35;
+      return nx >= ann.x - radius && nx <= ann.x + w + radius && ny >= ann.y - hTop - radius && ny <= ann.y + hBot + radius;
     }
     return false;
+  }
+
+  /**
+   * Densify sparse segments so partial erasing cleanly slices long/fast strokes.
+   */
+  function densifyPoints(pts, maxStep) {
+    if (!pts || pts.length < 2) return pts ? pts.slice() : [];
+    const out = [pts[0]];
+    const step = Math.max(0.004, maxStep);
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1];
+      const b = pts[i];
+      const d = Math.hypot(b.x - a.x, b.y - a.y);
+      if (d > step) {
+        const n = Math.min(120, Math.ceil(d / step));
+        for (let k = 1; k < n; k++) {
+          const t = k / n;
+          out.push({
+            x: a.x + (b.x - a.x) * t,
+            y: a.y + (b.y - a.y) * t,
+            p: (a.p ?? 0.5) + ((b.p ?? 0.5) - (a.p ?? 0.5)) * t
+          });
+        }
+      }
+      out.push(b);
+    }
+    return out;
   }
 
   /**
@@ -63,8 +96,9 @@
     if (ann.tool !== 'pen' && ann.tool !== 'highlighter' && ann.tool !== 'mosaic') {
       return hitTestAnnotation(ann, nx, ny, radius) ? [] : [ann];
     }
-    const pts = ann.points || [];
-    if (!pts.length) return [];
+    const raw = ann.points || [];
+    if (!raw.length) return [];
+    const pts = densifyPoints(raw, Math.max(0.004, radius * 0.45));
     const pieces = [];
     let cur = [];
     for (let i = 0; i < pts.length; i++) {
@@ -79,6 +113,31 @@
     }
     if (cur.length >= 2) pieces.push({ ...ann, id: uid(), points: cur });
     return pieces;
+  }
+
+  function snapShapePoint(tool, x1, y1, x2, y2, w, h) {
+    const dxPx = (x2 - x1) * w;
+    const dyPx = (y2 - y1) * h;
+    if (tool === 'line' || tool === 'arrow') {
+      const len = Math.hypot(dxPx, dyPx);
+      if (len < 1e-4) return { x: x2, y: y2 };
+      const step = Math.PI / 12; // 15 deg
+      const ang = Math.round(Math.atan2(dyPx, dxPx) / step) * step;
+      return {
+        x: Math.max(0, Math.min(1, x1 + (Math.cos(ang) * len) / Math.max(1, w))),
+        y: Math.max(0, Math.min(1, y1 + (Math.sin(ang) * len) / Math.max(1, h)))
+      };
+    }
+    if (tool === 'rect' || tool === 'ellipse') {
+      const side = Math.max(Math.abs(dxPx), Math.abs(dyPx));
+      const sx = dxPx < 0 ? -1 : 1;
+      const sy = dyPx < 0 ? -1 : 1;
+      return {
+        x: Math.max(0, Math.min(1, x1 + (sx * side) / Math.max(1, w))),
+        y: Math.max(0, Math.min(1, y1 + (sy * side) / Math.max(1, h)))
+      };
+    }
+    return { x: x2, y: y2 };
   }
 
   function renderSmoothPath(ctx, pts, w, h) {
@@ -102,7 +161,7 @@
 
   function drawMosaicStroke(ctx, ann, w, h, sourceCanvas) {
     if (!sourceCanvas || !sourceCanvas.width || !ann.points?.length) return;
-    const bs = Math.max(6, Math.round((ann.blockSize || 12)));
+    const bs = Math.max(6, Math.round(ann.blockSize || 12));
     const rad = Math.max(bs, Math.round(((ann.width || 0.03) * Math.min(w, h)) * 0.55));
     const sw = sourceCanvas.width;
     const sh = sourceCanvas.height;
@@ -125,90 +184,174 @@
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(tmp, 0, 0, tw, th, 0, 0, w, h);
     ctx.restore();
+    tmp.width = 0;
+    tmp.height = 0;
   }
 
   function drawAnnotations(ctx, list, w, h, opts = {}) {
     const src = opts.sourceCanvas || null;
     ctx.clearRect(0, 0, w, h);
-    if (!list || !list.length) return;
+    if (list && list.length) {
+      for (const ann of list) {
+        if (!ann) continue;
+        ctx.save();
+        const baseUnit = Math.min(w, h);
+        const pxWidth = Math.max(1.2, (ann.width || 0.004) * baseUnit);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
 
-    for (const ann of list) {
-      if (!ann) continue;
-      ctx.save();
-      const baseUnit = Math.min(w, h);
-      const pxWidth = Math.max(1.2, (ann.width || 0.004) * baseUnit);
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-
-      if (ann.tool === 'mosaic') {
-        drawMosaicStroke(ctx, ann, w, h, src);
-        ctx.restore();
-        continue;
-      }
-
-      if (ann.tool === 'highlighter') {
-        ctx.globalCompositeOperation = 'multiply';
-        ctx.globalAlpha = ann.opacity ?? 0.36;
-        ctx.strokeStyle = ann.color || '#FACC15';
-        ctx.fillStyle = ann.color || '#FACC15';
-        ctx.lineWidth = Math.max(8, pxWidth * 3.4);
-        ctx.lineCap = 'butt';
-        renderSmoothPath(ctx, ann.points, w, h);
-      } else if (ann.tool === 'pen') {
-        ctx.globalAlpha = ann.opacity ?? 1;
-        ctx.strokeStyle = ann.color || '#0284C7';
-        ctx.fillStyle = ann.color || '#0284C7';
-        ctx.lineWidth = pxWidth;
-        renderSmoothPath(ctx, ann.points, w, h);
-      } else if (ann.tool === 'line' || ann.tool === 'arrow') {
-        ctx.globalAlpha = ann.opacity ?? 1;
-        ctx.strokeStyle = ann.color || '#DC2626';
-        ctx.fillStyle = ann.color || '#DC2626';
-        ctx.lineWidth = pxWidth;
-        const x1 = ann.x1 * w, y1 = ann.y1 * h, x2 = ann.x2 * w, y2 = ann.y2 * h;
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
-        if (ann.tool === 'arrow') {
-          const ang = Math.atan2(y2 - y1, x2 - x1);
-          const head = Math.max(8, pxWidth * 4);
-          ctx.beginPath();
-          ctx.moveTo(x2, y2);
-          ctx.lineTo(x2 - head * Math.cos(ang - 0.45), y2 - head * Math.sin(ang - 0.45));
-          ctx.lineTo(x2 - head * Math.cos(ang + 0.45), y2 - head * Math.sin(ang + 0.45));
-          ctx.closePath();
-          ctx.fill();
+        if (ann.tool === 'mosaic') {
+          drawMosaicStroke(ctx, ann, w, h, src);
+          ctx.restore();
+          continue;
         }
-      } else if (ann.tool === 'rect') {
-        ctx.globalAlpha = ann.opacity ?? 1;
-        ctx.strokeStyle = ann.color || '#0284C7';
-        ctx.lineWidth = pxWidth;
-        const x = Math.min(ann.x1, ann.x2) * w;
-        const y = Math.min(ann.y1, ann.y2) * h;
-        ctx.strokeRect(x, y, Math.abs(ann.x2 - ann.x1) * w, Math.abs(ann.y2 - ann.y1) * h);
-      } else if (ann.tool === 'ellipse') {
-        ctx.globalAlpha = ann.opacity ?? 1;
-        ctx.strokeStyle = ann.color || '#0284C7';
-        ctx.lineWidth = pxWidth;
-        const cx = ((ann.x1 + ann.x2) * 0.5) * w;
-        const cy = ((ann.y1 + ann.y2) * 0.5) * h;
-        const rx = Math.max(1, Math.abs(ann.x2 - ann.x1) * w * 0.5);
-        const ry = Math.max(1, Math.abs(ann.y2 - ann.y1) * h * 0.5);
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      } else if (ann.tool === 'text') {
-        ctx.globalAlpha = ann.opacity ?? 1;
-        ctx.fillStyle = ann.color || '#DC2626';
-        const fs = Math.max(12, Math.round((ann.fontSize || 0.026) * baseUnit));
-        ctx.font = `600 ${fs}px -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif`;
-        ctx.textBaseline = 'alphabetic';
-        const lines = String(ann.text || '').split('\n');
-        lines.forEach((ln, idx) => ctx.fillText(ln, ann.x * w, ann.y * h + idx * fs * 1.25));
+
+        if (ann.tool === 'highlighter') {
+          ctx.globalCompositeOperation = 'multiply';
+          ctx.globalAlpha = ann.opacity ?? 0.36;
+          ctx.strokeStyle = ann.color || '#FACC15';
+          ctx.fillStyle = ann.color || '#FACC15';
+          ctx.lineWidth = Math.max(8, pxWidth * 3.4);
+          ctx.lineCap = 'butt';
+          renderSmoothPath(ctx, ann.points, w, h);
+        } else if (ann.tool === 'pen') {
+          ctx.globalAlpha = ann.opacity ?? 1;
+          ctx.strokeStyle = ann.color || '#0284C7';
+          ctx.fillStyle = ann.color || '#0284C7';
+          ctx.lineWidth = pxWidth;
+          renderSmoothPath(ctx, ann.points, w, h);
+        } else if (ann.tool === 'line' || ann.tool === 'arrow') {
+          ctx.globalAlpha = ann.opacity ?? 1;
+          ctx.strokeStyle = ann.color || '#DC2626';
+          ctx.fillStyle = ann.color || '#DC2626';
+          ctx.lineWidth = pxWidth;
+          const x1 = ann.x1 * w, y1 = ann.y1 * h, x2 = ann.x2 * w, y2 = ann.y2 * h;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+          if (ann.tool === 'arrow') {
+            const ang = Math.atan2(y2 - y1, x2 - x1);
+            const head = Math.max(8, pxWidth * 4);
+            ctx.beginPath();
+            ctx.moveTo(x2, y2);
+            ctx.lineTo(x2 - head * Math.cos(ang - 0.45), y2 - head * Math.sin(ang - 0.45));
+            ctx.lineTo(x2 - head * Math.cos(ang + 0.45), y2 - head * Math.sin(ang + 0.45));
+            ctx.closePath();
+            ctx.fill();
+          }
+        } else if (ann.tool === 'rect') {
+          ctx.globalAlpha = ann.opacity ?? 1;
+          ctx.strokeStyle = ann.color || '#0284C7';
+          ctx.lineWidth = pxWidth;
+          const x = Math.min(ann.x1, ann.x2) * w;
+          const y = Math.min(ann.y1, ann.y2) * h;
+          ctx.strokeRect(x, y, Math.abs(ann.x2 - ann.x1) * w, Math.abs(ann.y2 - ann.y1) * h);
+        } else if (ann.tool === 'ellipse') {
+          ctx.globalAlpha = ann.opacity ?? 1;
+          ctx.strokeStyle = ann.color || '#0284C7';
+          ctx.lineWidth = pxWidth;
+          const cx = ((ann.x1 + ann.x2) * 0.5) * w;
+          const cy = ((ann.y1 + ann.y2) * 0.5) * h;
+          const rx = Math.max(1, Math.abs(ann.x2 - ann.x1) * w * 0.5);
+          const ry = Math.max(1, Math.abs(ann.y2 - ann.y1) * h * 0.5);
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (ann.tool === 'text') {
+          ctx.globalAlpha = ann.opacity ?? 1;
+          ctx.fillStyle = ann.color || '#DC2626';
+          const fs = Math.max(12, Math.round((ann.fontSize || 0.026) * baseUnit));
+          ctx.font = `600 ${fs}px -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif`;
+          ctx.textBaseline = 'alphabetic';
+          const lines = String(ann.text || '').split('\n');
+          lines.forEach((ln, idx) => ctx.fillText(ln, ann.x * w, ann.y * h + idx * fs * 1.25));
+        }
+        ctx.restore();
       }
+    }
+
+    if (opts.eraserCursor) {
+      const ec = opts.eraserCursor;
+      const rPx = Math.max(6, ec.radius * Math.min(w, h));
+      ctx.save();
+      ctx.strokeStyle = ec.mode === 'eraser-stroke' ? 'rgba(220, 38, 38, 0.85)' : 'rgba(2, 132, 199, 0.85)';
+      ctx.fillStyle = ec.mode === 'eraser-stroke' ? 'rgba(220, 38, 38, 0.08)' : 'rgba(2, 132, 199, 0.08)';
+      ctx.lineWidth = Math.max(1.2, Math.min(w, h) * 0.0022);
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.arc(ec.x * w, ec.y * h, rPx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
       ctx.restore();
     }
+  }
+
+  /**
+   * Inline floating textarea editor (replaces window.prompt).
+   */
+  function openInlineTextEditor(canvas, pt, ts, onDone) {
+    const parent = canvas.parentElement;
+    if (!parent) return null;
+    const prev = parent.querySelector('.ink-inline-text');
+    if (prev) prev.remove();
+
+    const r = canvas.getBoundingClientRect();
+    const fontSizeNorm = Math.max(0.024, (ts.width || 0.004) * 6);
+    const fontPx = Math.max(13, Math.round(fontSizeNorm * Math.min(r.width || 400, r.height || 400)));
+
+    const ta = document.createElement('textarea');
+    ta.className = 'ink-inline-text';
+    ta.rows = 1;
+    ta.placeholder = '输入文字 (Enter 确认)';
+    ta.style.left = `${Math.min(82, pt.x * 100)}%`;
+    ta.style.top = `${Math.max(1, Math.min(88, pt.y * 100 - 3))}%`;
+    ta.style.color = ts.color || '#DC2626';
+    ta.style.fontSize = `${fontPx}px`;
+
+    const autoSize = () => {
+      ta.style.height = 'auto';
+      ta.style.height = `${Math.max(fontPx * 1.45, ta.scrollHeight)}px`;
+    };
+
+    let finished = false;
+    const finish = (commit) => {
+      if (finished) return;
+      finished = true;
+      const val = commit ? ta.value.trim() : '';
+      ta.remove();
+      if (val && typeof onDone === 'function') {
+        onDone({
+          id: uid(),
+          tool: 'text',
+          color: ts.color || '#DC2626',
+          fontSize: fontSizeNorm,
+          opacity: ts.opacity ?? 1,
+          x: pt.x,
+          y: pt.y,
+          text: val
+        });
+      }
+    };
+
+    ta.addEventListener('pointerdown', (e) => e.stopPropagation());
+    ta.addEventListener('input', autoSize);
+    ta.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        finish(false);
+      } else if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        finish(true);
+      }
+    });
+    ta.addEventListener('blur', () => finish(true));
+
+    parent.appendChild(ta);
+    autoSize();
+    setTimeout(() => { try { ta.focus(); } catch (_) {} }, 0);
+    return ta;
   }
 
   /**
@@ -220,6 +363,7 @@
     let drawing = false;
     let activeAnn = null;
     let erasedSnapshot = null;
+    let hoverPt = null;
 
     const getState = opts.getToolState;
     const getList = opts.getAnnotations;
@@ -229,8 +373,23 @@
     const getSourceCanvas = opts.getSourceCanvas || (() => null);
 
     const redraw = () => {
+      if (!canvas.width || !canvas.height) return;
+      const ts = getState();
+      const isEraser = ts && (ts.tool === 'eraser-stroke' || ts.tool === 'eraser-partial');
+      const eraserCursor = (isEraser && hoverPt)
+        ? { x: hoverPt.x, y: hoverPt.y, radius: Math.max(0.018, (ts.width || 0.004) * 4), mode: ts.tool }
+        : null;
       const list = activeAnn ? [...getList(), activeAnn] : getList();
-      drawAnnotations(ctx, list, canvas.width, canvas.height, { sourceCanvas: getSourceCanvas() });
+      drawAnnotations(ctx, list, canvas.width, canvas.height, {
+        sourceCanvas: getSourceCanvas(),
+        eraserCursor
+      });
+    };
+
+    const setInteractive = (enabled) => {
+      canvas.style.pointerEvents = enabled ? 'auto' : 'none';
+      canvas.style.touchAction = enabled ? 'none' : 'pan-x pan-y';
+      if (!enabled && hoverPt) { hoverPt = null; redraw(); }
     };
 
     const toNorm = (ev) => {
@@ -250,19 +409,18 @@
 
       if (ts.tool === 'text') {
         ev.preventDefault();
-        const text = prompt('输入标注文字（支持中文）：');
-        if (text && text.trim()) {
+        openInlineTextEditor(canvas, pt, ts, (ann) => {
           onBeforeMutate();
-          const ann = { id: uid(), tool: 'text', color: ts.color, fontSize: Math.max(0.022, ts.width * 6), opacity: ts.opacity, x: pt.x, y: pt.y, text: text.trim() };
           setList([...getList(), ann]);
           redraw();
           onCommit();
-        }
+        });
         return;
       }
 
       canvas.setPointerCapture(ev.pointerId);
       drawing = true;
+      hoverPt = pt;
 
       if (ts.tool === 'eraser-stroke' || ts.tool === 'eraser-partial') {
         erasedSnapshot = getList().slice();
@@ -274,8 +432,9 @@
         if (next.length !== cur.length || JSON.stringify(next) !== JSON.stringify(cur)) {
           onBeforeMutate();
           setList(next);
-          redraw();
+          erasedSnapshot = null;
         }
+        redraw();
         return;
       }
 
@@ -296,14 +455,25 @@
     });
 
     canvas.addEventListener('pointermove', (ev) => {
-      if (!drawing) return;
       const ts = getState();
+      if (!ts) return;
+      const isEraser = ts.tool === 'eraser-stroke' || ts.tool === 'eraser-partial';
+
+      if (!drawing) {
+        if (isEraser) {
+          hoverPt = toNorm(ev);
+          redraw();
+        }
+        return;
+      }
+
       const events = typeof ev.getCoalescedEvents === 'function' ? ev.getCoalescedEvents() : [ev];
 
-      if (ts.tool === 'eraser-stroke' || ts.tool === 'eraser-partial') {
+      if (isEraser) {
         const radius = Math.max(0.018, ts.width * 4);
         for (const ce of events) {
           const pt = toNorm(ce);
+          hoverPt = pt;
           const cur = getList();
           const next = ts.tool === 'eraser-stroke'
             ? cur.filter((a) => !hitTestAnnotation(a, pt.x, pt.y, radius))
@@ -321,8 +491,14 @@
       for (const ce of events) {
         const pt = toNorm(ce);
         if (activeAnn.tool === 'line' || activeAnn.tool === 'arrow' || activeAnn.tool === 'rect' || activeAnn.tool === 'ellipse') {
-          activeAnn.x2 = pt.x;
-          activeAnn.y2 = pt.y;
+          if (ev.shiftKey) {
+            const sn = snapShapePoint(activeAnn.tool, activeAnn.x1, activeAnn.y1, pt.x, pt.y, canvas.width, canvas.height);
+            activeAnn.x2 = sn.x;
+            activeAnn.y2 = sn.y;
+          } else {
+            activeAnn.x2 = pt.x;
+            activeAnn.y2 = pt.y;
+          }
         } else {
           const prev = activeAnn.points[activeAnn.points.length - 1];
           if (Math.hypot(pt.x - prev.x, pt.y - prev.y) >= 0.0015) activeAnn.points.push(pt);
@@ -331,12 +507,20 @@
       redraw();
     });
 
+    canvas.addEventListener('pointerleave', () => {
+      if (hoverPt) {
+        hoverPt = null;
+        redraw();
+      }
+    });
+
     const end = () => {
       if (!drawing) return;
       drawing = false;
       const ts = getState();
-      if (ts.tool === 'eraser-stroke' || ts.tool === 'eraser-partial') {
+      if (ts && (ts.tool === 'eraser-stroke' || ts.tool === 'eraser-partial')) {
         erasedSnapshot = null;
+        redraw();
         onCommit();
         return;
       }
@@ -352,10 +536,10 @@
     canvas.addEventListener('pointerup', end);
     canvas.addEventListener('pointercancel', end);
 
-    return { redraw };
+    return { redraw, setInteractive };
   }
 
-  const api = { uid, hitTestAnnotation, splitStrokeByEraser, drawAnnotations, attachInkLayer };
+  const api = { uid, hitTestAnnotation, splitStrokeByEraser, drawAnnotations, openInlineTextEditor, attachInkLayer };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.InksheetInk = api;
 })(typeof window !== 'undefined' ? window : globalThis);
