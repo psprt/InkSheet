@@ -287,6 +287,14 @@
     }
   }
 
+  function getEraserRadius(ts) {
+    return Math.max(0.006, Math.min(0.08, Number(ts?.eraserRadius) || 0.022));
+  }
+
+  function isPalmTouch(ev) {
+    return ev.pointerType === 'touch' && ((ev.width && ev.width > 34) || (ev.height && ev.height > 34));
+  }
+
   /**
    * Inline floating textarea editor (replaces window.prompt).
    */
@@ -303,7 +311,7 @@
     const ta = document.createElement('textarea');
     ta.className = 'ink-inline-text';
     ta.rows = 1;
-    ta.placeholder = '输入文字 (Enter 确认)';
+    ta.placeholder = (global.InksheetI18n && global.InksheetI18n.t('inline_ph')) || '输入文字…';
     ta.style.left = `${Math.min(82, pt.x * 100)}%`;
     ta.style.top = `${Math.max(1, Math.min(88, pt.y * 100 - 3))}%`;
     ta.style.color = ts.color || '#DC2626';
@@ -364,6 +372,8 @@
     let activeAnn = null;
     let erasedSnapshot = null;
     let hoverPt = null;
+    let activePointerId = null;
+    const activeTouches = new Set();
 
     const getState = opts.getToolState;
     const getList = opts.getAnnotations;
@@ -377,7 +387,7 @@
       const ts = getState();
       const isEraser = ts && (ts.tool === 'eraser-stroke' || ts.tool === 'eraser-partial');
       const eraserCursor = (isEraser && hoverPt)
-        ? { x: hoverPt.x, y: hoverPt.y, radius: Math.max(0.018, (ts.width || 0.004) * 4), mode: ts.tool }
+        ? { x: hoverPt.x, y: hoverPt.y, radius: getEraserRadius(ts), mode: ts.tool }
         : null;
       const list = activeAnn ? [...getList(), activeAnn] : getList();
       drawAnnotations(ctx, list, canvas.width, canvas.height, {
@@ -386,10 +396,16 @@
       });
     };
 
-    const setInteractive = (enabled) => {
+    const setInteractive = (enabled, palmReject = false) => {
       canvas.style.pointerEvents = enabled ? 'auto' : 'none';
-      canvas.style.touchAction = enabled ? 'none' : 'pan-x pan-y';
-      if (!enabled && hoverPt) { hoverPt = null; redraw(); }
+      if (!enabled) {
+        canvas.style.touchAction = 'pan-x pan-y pinch-zoom';
+        if (hoverPt) { hoverPt = null; redraw(); }
+      } else if (palmReject) {
+        canvas.style.touchAction = 'pan-x pan-y pinch-zoom';
+      } else {
+        canvas.style.touchAction = 'none';
+      }
     };
 
     const toNorm = (ev) => {
@@ -405,6 +421,24 @@
       const ts = getState();
       if (!ts || ts.tool === 'pan' || ts.tool === 'crop') return;
       if (ev.button && ev.button !== 0) return;
+
+      // Palm rejection & multi-touch scroll/pinch guard
+      if (ev.pointerType === 'touch') {
+        if (ts.palmReject || isPalmTouch(ev)) return;
+        activeTouches.add(ev.pointerId);
+        if (activeTouches.size >= 2) {
+          if (drawing || activeAnn) {
+            drawing = false;
+            activeAnn = null;
+            activePointerId = null;
+            redraw();
+          }
+          return;
+        }
+      } else if (ev.pointerType === 'pen') {
+        ev.preventDefault();
+      }
+
       const pt = toNorm(ev);
 
       if (ts.tool === 'text') {
@@ -418,13 +452,14 @@
         return;
       }
 
-      canvas.setPointerCapture(ev.pointerId);
+      try { canvas.setPointerCapture(ev.pointerId); } catch (_) {}
       drawing = true;
+      activePointerId = ev.pointerId;
       hoverPt = pt;
 
       if (ts.tool === 'eraser-stroke' || ts.tool === 'eraser-partial') {
         erasedSnapshot = getList().slice();
-        const radius = Math.max(0.018, ts.width * 4);
+        const radius = getEraserRadius(ts);
         const cur = getList();
         const next = ts.tool === 'eraser-stroke'
           ? cur.filter((a) => !hitTestAnnotation(a, pt.x, pt.y, radius))
@@ -439,7 +474,7 @@
       }
 
       if (ts.tool === 'line' || ts.tool === 'arrow' || ts.tool === 'rect' || ts.tool === 'ellipse') {
-        activeAnn = { id: uid(), tool: ts.tool, color: ts.color, width: ts.width, opacity: ts.opacity, x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
+        activeAnn = { id: uid(), tool: ts.tool, color: ts.color, width: ts.width, opacity: ts.opacity ?? 1, x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
       } else {
         activeAnn = {
           id: uid(),
@@ -447,7 +482,7 @@
           color: ts.color,
           width: ts.tool === 'mosaic' ? Math.max(0.024, ts.width * 6) : ts.width,
           blockSize: 12,
-          opacity: ts.tool === 'highlighter' ? 0.36 : ts.opacity,
+          opacity: ts.tool === 'highlighter' ? Math.min(0.55, (ts.opacity ?? 1) * 0.42) : (ts.opacity ?? 1),
           points: [pt]
         };
       }
@@ -460,17 +495,18 @@
       const isEraser = ts.tool === 'eraser-stroke' || ts.tool === 'eraser-partial';
 
       if (!drawing) {
-        if (isEraser) {
+        if (isEraser && ev.pointerType !== 'touch') {
           hoverPt = toNorm(ev);
           redraw();
         }
         return;
       }
+      if (activePointerId !== null && ev.pointerId !== activePointerId) return;
 
       const events = typeof ev.getCoalescedEvents === 'function' ? ev.getCoalescedEvents() : [ev];
 
       if (isEraser) {
-        const radius = Math.max(0.018, ts.width * 4);
+        const radius = getEraserRadius(ts);
         for (const ce of events) {
           const pt = toNorm(ce);
           hoverPt = pt;
@@ -508,15 +544,18 @@
     });
 
     canvas.addEventListener('pointerleave', () => {
-      if (hoverPt) {
+      if (hoverPt && !drawing) {
         hoverPt = null;
         redraw();
       }
     });
 
-    const end = () => {
+    const end = (ev) => {
+      if (ev && ev.pointerType === 'touch') activeTouches.delete(ev.pointerId);
+      if (activePointerId !== null && ev && ev.pointerId !== activePointerId) return;
       if (!drawing) return;
       drawing = false;
+      activePointerId = null;
       const ts = getState();
       if (ts && (ts.tool === 'eraser-stroke' || ts.tool === 'eraser-partial')) {
         erasedSnapshot = null;

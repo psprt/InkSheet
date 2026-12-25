@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="light" data-lang="zh">
+<html lang="zh-CN" data-theme="light" data-lang="zh" data-dock="top">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>InkSheet</title>
-  <meta name="description" content="InkSheet — 本地零上传 PDF 编辑涂鸦与图片编辑工作室" />
+  <meta name="description" content="InkSheet — Local PDF vector ink studio & image editor" />
   <meta name="theme-color" id="meta-theme" content="#F7F6F2" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -18,13 +18,22 @@
         var s = localStorage.getItem('inksheet_theme');
         var dark = s ? s === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
         document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+        var lg = localStorage.getItem('inksheet_lang');
+        if (lg === 'en' || lg === 'zh') {
+          document.documentElement.setAttribute('data-lang', lg);
+          document.documentElement.lang = lg === 'zh' ? 'zh-CN' : 'en';
+        }
+        var dk = localStorage.getItem('inksheet_dock');
+        if (dk === 'left' || dk === 'top') {
+          document.documentElement.setAttribute('data-dock', dk);
+        }
       } catch (_) {}
     })();
   </script>
   <style>
     :root {
       --bg: #F7F6F2;
-      --bg-nav: rgba(247, 246, 242, 0.88);
+      --bg-nav: rgba(247, 246, 242, 0.9);
       --card: #FFFFFF;
       --surface: #EFECE6;
       --surface-2: #E4E0D6;
@@ -46,7 +55,7 @@
     }
     html[data-theme="dark"] {
       --bg: #0B0D12;
-      --bg-nav: rgba(11, 13, 18, 0.88);
+      --bg-nav: rgba(11, 13, 18, 0.9);
       --card: #12151C;
       --surface: #181C26;
       --surface-2: #222736;
@@ -78,29 +87,29 @@
       background: var(--bg-nav);
       backdrop-filter: blur(14px);
       border-bottom: 1px solid var(--line);
-      padding: env(safe-area-inset-top) 14px 0;
+      padding: env(safe-area-inset-top) 12px 0;
     }
     .topbar-inner {
-      height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
     }
-    .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 15px; letter-spacing: -0.02em; }
-    .brand img { width: 26px; height: 26px; border-radius: 7px; }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 14.5px; letter-spacing: -0.02em; }
+    .brand img { width: 25px; height: 25px; border-radius: 7px; }
     .mode-switch {
-      display: inline-flex; gap: 4px; padding: 3px;
-      background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+      display: inline-flex; gap: 3px; padding: 3px;
+      background: var(--surface); border: 1px solid var(--line); border-radius: 9px;
     }
     .mode-switch button {
       border: none; background: transparent; color: var(--muted);
-      height: 28px; padding: 0 12px; border-radius: 7px;
-      font-size: 12.5px; font-weight: 650; cursor: pointer; white-space: nowrap;
+      height: 26px; padding: 0 11px; border-radius: 6px;
+      font-size: 12px; font-weight: 650; cursor: pointer; white-space: nowrap;
     }
     .mode-switch button.active { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1); }
-    .nav-right { display: flex; align-items: center; gap: 6px; }
+    .nav-right { display: flex; align-items: center; gap: 5px; }
     .btn {
-      appearance: none; height: 30px; padding: 0 10px; border-radius: 8px;
+      appearance: none; height: 28px; padding: 0 9px; border-radius: 7px;
       border: 1px solid var(--line-strong); background: var(--card); color: var(--ink);
       font-size: 12px; font-weight: 600; cursor: pointer; flex-shrink: 0;
-      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
       white-space: nowrap;
     }
     .btn:hover { background: var(--surface); }
@@ -108,45 +117,124 @@
     .btn.accent { background: var(--accent-soft); color: var(--accent); border-color: rgba(2, 132, 199, 0.35); }
     .btn.active { background: var(--accent); color: #FFFFFF; border-color: transparent; }
     .btn.danger { color: var(--danger); border-color: rgba(220, 38, 38, 0.32); }
-    .btn.sq { width: 30px; padding: 0; }
+    .btn.sq { width: 28px; padding: 0; }
+    .btn.mini-lang { min-width: 34px; padding: 0 7px; font-size: 11px; font-weight: 700; }
 
     /* Contextual Toolbars */
     .toolbar {
       flex-shrink: 0;
-      display: flex; align-items: center; gap: 6px; flex-wrap: nowrap;
+      display: flex; align-items: center; gap: 5px; flex-wrap: nowrap;
       overflow-x: auto; scrollbar-width: none;
-      padding: 7px 14px;
+      padding: 6px 12px;
       background: var(--card); border-bottom: 1px solid var(--line);
     }
     .toolbar::-webkit-scrollbar { display: none; }
-    .tb-sep { width: 1px; height: 20px; background: var(--line-strong); flex-shrink: 0; margin: 0 2px; }
+    .tb-sep { width: 1px; height: 18px; background: var(--line-strong); flex-shrink: 0; margin: 0 2px; }
+    .tb-inline-pair { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; }
+    .swatch-group { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
     .swatch, .img-swatch {
-      width: 20px; height: 20px; border-radius: 50%; border: 2px solid transparent;
+      width: 19px; height: 19px; border-radius: 50%; border: 2px solid transparent;
+      box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);
       cursor: pointer; padding: 0; flex-shrink: 0;
     }
+    html[data-theme="dark"] .swatch,
+    html[data-theme="dark"] .img-swatch,
+    html[data-theme="dark"] .pop-dot {
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+    }
     .swatch.active, .img-swatch.active { border-color: var(--ink); transform: scale(1.12); }
+    .color-trigger {
+      width: 24px; height: 24px; border-radius: 7px; padding: 0;
+      border: 1.5px solid var(--line-strong); background: var(--card);
+      display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; flex-shrink: 0;
+    }
+    .color-trigger-dot {
+      width: 14px; height: 14px; border-radius: 4px;
+      background: #0284C7; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+    }
+    .eraser-sel { transition: border-color 0.15s, background-color 0.15s; }
+    .eraser-sel.highlight { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 
     /* Workspace Panes */
     .studio { display: none; flex: 1; min-height: 0; flex-direction: column; }
     .studio.active { display: flex; }
 
+    /* Desktop Vertical Left Dock */
+    @media (min-width: 681px) {
+      html[data-dock="left"] .studio.active { flex-direction: row; }
+      html[data-dock="left"] .toolbar {
+        width: 84px;
+        flex-direction: column;
+        align-items: stretch;
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding: 8px 6px;
+        border-bottom: none;
+        border-right: 1px solid var(--line);
+        gap: 4px;
+        scrollbar-width: none;
+      }
+      html[data-dock="left"] .toolbar .btn {
+        width: 100%; height: 26px; padding: 0 4px; font-size: 11px;
+        overflow: hidden; text-overflow: ellipsis;
+      }
+      html[data-dock="left"] .toolbar .tb-sep {
+        width: 100%; height: 1px; margin: 2px 0;
+      }
+      html[data-dock="left"] .toolbar .inp {
+        width: 100% !important; min-width: 0; height: 25px !important;
+        padding: 0 4px !important; font-size: 10.5px !important;
+      }
+      html[data-dock="left"] .toolbar .tb-inline-pair {
+        width: 100%; min-width: 0; justify-content: center; gap: 3px;
+      }
+      html[data-dock="left"] .toolbar .tb-inline-pair .btn {
+        flex: 1; min-width: 0; padding: 0 2px; font-size: 10.5px;
+      }
+      html[data-dock="left"] .toolbar .tb-inline-pair .inp {
+        flex: 1; width: 0 !important; min-width: 0;
+      }
+      html[data-dock="left"] .toolbar .crop-wh-pair {
+        flex-direction: column; gap: 3px;
+      }
+      html[data-dock="left"] .toolbar .crop-wh-pair .inp {
+        flex: none; width: 100% !important; text-align: center;
+      }
+      html[data-dock="left"] .toolbar .swatch-group {
+        display: grid; grid-template-columns: repeat(2, 22px);
+        justify-content: center; gap: 6px; padding: 2px 0;
+      }
+      html[data-dock="left"] .toolbar .color-trigger {
+        width: 22px; height: 22px;
+      }
+      html[data-dock="left"] .toolbar #zoom-lbl,
+      html[data-dock="left"] .toolbar #page-total {
+        font-size: 10px !important; min-width: 0 !important; text-align: center;
+      }
+      html[data-dock="left"] .pdf-body,
+      html[data-dock="left"] .img-stage {
+        flex: 1; min-width: 0;
+      }
+    }
+
     .pdf-body { flex: 1; min-height: 0; display: flex; position: relative; }
     .thumb-rail {
-      width: 158px; flex-shrink: 0; overflow-y: auto;
+      width: 152px; flex-shrink: 0; overflow-y: auto;
       background: var(--card); border-right: 1px solid var(--line);
-      padding: 10px; display: flex; flex-direction: column; gap: 8px;
+      padding: 9px; display: flex; flex-direction: column; gap: 8px;
     }
     .thumb-rail.collapsed { display: none; }
     .thumb-item {
-      border: 1px solid var(--line); border-radius: 10px; padding: 7px 8px;
-      background: var(--surface); cursor: pointer; display: flex; flex-direction: column; gap: 6px;
+      border: 1px solid var(--line); border-radius: 9px; padding: 6px 7px;
+      background: var(--surface); cursor: pointer; display: flex; flex-direction: column; gap: 5px;
     }
     .thumb-item.active { border-color: var(--accent); background: var(--accent-soft); }
     .thumb-head { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; }
     .thumb-preview-wrap {
       width: 100%; background: #FFFFFF; border: 1px solid rgba(0, 0, 0, 0.08);
       border-radius: 4px; overflow: hidden; display: flex; align-items: center; justify-content: center;
-      min-height: 44px; max-height: 150px;
+      min-height: 44px; max-height: 146px;
     }
     .thumb-preview-wrap img { width: 100%; height: 100%; object-fit: contain; display: block; }
     .thumb-acts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
@@ -158,14 +246,14 @@
 
     .pdf-viewport {
       flex: 1; min-width: 0; overflow: auto;
-      background: var(--stage-bg); padding: 20px;
-      display: flex; flex-direction: column; align-items: center; gap: 18px;
+      background: var(--stage-bg); padding: 18px;
+      display: flex; flex-direction: column; align-items: center; gap: 16px;
     }
     .pdf-empty {
-      margin: auto; max-width: 460px; text-align: center;
-      padding: 36px 24px; border-radius: 18px;
+      margin: auto; max-width: 360px; text-align: center;
+      padding: 32px 24px; border-radius: 16px;
       background: var(--card); border: 1px dashed var(--line-strong);
-      color: var(--muted); font-size: 13.5px; line-height: 1.7;
+      color: var(--muted); font-size: 13px; line-height: 1.7;
     }
     .pdf-page-slot {
       position: relative; flex-shrink: 0;
@@ -200,13 +288,13 @@
       background:
         repeating-conic-gradient(rgba(128,128,128,0.12) 0% 25%, transparent 0% 50%) 50% / 18px 18px,
         var(--stage-bg);
-      display: flex; align-items: center; justify-content: center; padding: 20px;
+      display: flex; align-items: center; justify-content: center; padding: 18px;
     }
     .img-wrap {
       position: relative; display: inline-block; max-width: 100%; max-height: 100%;
       box-shadow: 0 8px 30px rgba(0, 0, 0, 0.28); line-height: 0;
     }
-    .img-wrap canvas.base-img { max-width: 100%; max-height: calc(100dvh - 190px); width: auto; height: auto; display: block; }
+    .img-wrap canvas.base-img { max-width: 100%; max-height: calc(100dvh - 170px); width: auto; height: auto; display: block; }
     .img-wrap canvas.img-ink { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
     .crop-overlay {
       position: absolute; inset: 0; display: none;
@@ -242,10 +330,42 @@
       font-family: var(--mono); font-size: 10.5px; pointer-events: none;
     }
 
+    /* Color & Brush Popover */
+    .popover {
+      position: fixed; z-index: 110; width: 256px;
+      background: var(--card); color: var(--ink);
+      border: 1px solid var(--line-strong); border-radius: 14px;
+      padding: 12px; display: none; flex-direction: column; gap: 10px;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28);
+    }
+    .popover.open { display: flex; }
+    .pop-title { font-size: 11.5px; font-weight: 700; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+    .pop-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; }
+    .pop-dot {
+      width: 100%; aspect-ratio: 1; border-radius: 8px;
+      border: 2px solid transparent; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);
+      cursor: pointer; padding: 0; position: relative;
+    }
+    .pop-dot.active { border-color: var(--ink); transform: scale(1.06); }
+    .pop-custom-row { display: flex; flex-wrap: wrap; gap: 6px; min-height: 22px; }
+    .pop-custom-chip {
+      position: relative; width: 24px; height: 24px; border-radius: 6px;
+      border: 1.5px solid var(--line-strong); cursor: pointer; padding: 0;
+    }
+    .pop-custom-chip .del-x {
+      position: absolute; right: -5px; top: -5px; width: 13px; height: 13px;
+      border-radius: 50%; background: var(--ink); color: var(--card);
+      font-size: 9px; line-height: 13px; text-align: center;
+      border: none; padding: 0; cursor: pointer; display: none;
+    }
+    .pop-custom-chip:hover .del-x { display: block; }
+    .pop-add-row { display: flex; gap: 6px; align-items: center; }
+    .pop-add-row input[type="color"] { width: 32px; height: 28px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 1px; background: var(--surface); cursor: pointer; flex-shrink: 0; }
+
     /* Status / Memory Guard Bar */
     .statusbar {
-      flex-shrink: 0; min-height: 30px; height: auto;
-      padding: 4px 14px max(4px, env(safe-area-inset-bottom));
+      flex-shrink: 0; min-height: 28px; height: auto;
+      padding: 3px 12px max(3px, env(safe-area-inset-bottom));
       background: var(--card); border-top: 1px solid var(--line);
       display: flex; align-items: center; justify-content: space-between;
       font-family: var(--mono); font-size: 11px; color: var(--muted); gap: 8px;
@@ -269,9 +389,9 @@
     }
     .drop-overlay.show { display: flex; }
     .drop-card {
-      padding: 28px 42px; border-radius: 20px;
+      padding: 24px 36px; border-radius: 18px;
       background: var(--card); border: 2px dashed var(--accent);
-      color: var(--ink); font-size: 16px; font-weight: 700;
+      color: var(--ink); font-size: 15px; font-weight: 700;
       text-align: center; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
     }
 
@@ -286,41 +406,50 @@
       width: 100%; max-width: 400px;
       background: var(--card); color: var(--ink);
       border: 1px solid var(--line-strong); border-radius: 16px;
-      padding: 16px; display: flex; flex-direction: column; gap: 12px;
+      padding: 16px; display: flex; flex-direction: column; gap: 11px;
       box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
     }
     .inp {
-      height: 32px; border-radius: 8px; border: 1px solid var(--line-strong);
-      background: var(--surface); color: var(--ink); padding: 0 9px; font-size: 12.5px; outline: none;
+      height: 30px; border-radius: 7px; border: 1px solid var(--line-strong);
+      background: var(--surface); color: var(--ink); padding: 0 8px; font-size: 12px; outline: none;
       flex-shrink: 0;
     }
     .slider-row {
-      display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-2);
+      display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--ink-2);
     }
-    .slider-row .slider-head { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11.5px; }
-    .slider-row input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .slider-row .slider-head { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; }
+    .slider-row input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
     .chk-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; cursor: pointer; }
+    .keys-group { display: flex; flex-direction: column; gap: 5px; }
+    .keys-sec { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-top: 4px; }
+    .key-row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+    .key-row kbd {
+      font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+      padding: 2px 6px; border-radius: 5px;
+      background: var(--surface); border: 1px solid var(--line-strong); color: var(--ink);
+    }
     .toast {
-      position: fixed; bottom: 42px; left: 50%; transform: translateX(-50%) translateY(12px);
-      padding: 7px 14px; border-radius: 999px;
+      position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%) translateY(12px);
+      padding: 6px 13px; border-radius: 999px;
       background: var(--btn-bg); color: var(--btn-fg);
       font-size: 12px; font-weight: 600; opacity: 0; pointer-events: none;
-      transition: opacity 0.16s, transform 0.16s; z-index: 120;
+      transition: opacity 0.16s, transform 0.16s; z-index: 160;
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
     @media (max-width: 680px) {
       .topbar { padding: env(safe-area-inset-top) 8px 0; }
-      .topbar-inner { gap: 6px; height: 48px; }
+      .topbar-inner { gap: 4px; height: 46px; }
       .brand span { display: none; }
       .mode-switch { gap: 2px; padding: 2px; }
-      .mode-switch button { height: 26px; padding: 0 10px; font-size: 11.5px; }
+      .mode-switch button { height: 25px; padding: 0 9px; font-size: 11.5px; }
       .nav-right { gap: 4px; }
-      .nav-right .btn { height: 28px; padding: 0 8px; font-size: 11.5px; }
-      .nav-right .btn.sq { width: 28px; padding: 0; }
-      .toolbar { padding: 6px 8px; }
-      .pdf-viewport { padding: 12px 8px; gap: 12px; }
-      .statusbar { padding: 4px 10px max(4px, env(safe-area-inset-bottom)); font-size: 10px; gap: 6px; }
+      .nav-right .btn { height: 27px; padding: 0 8px; font-size: 11.5px; }
+      .nav-right .btn.sq { width: 27px; padding: 0; }
+      .nav-right .btn.mini-lang { min-width: 30px; padding: 0 6px; font-size: 10.5px; }
+      .toolbar { padding: 5px 8px; }
+      .pdf-viewport { padding: 10px 8px; gap: 12px; }
+      .statusbar { padding: 3px 10px max(3px, env(safe-area-inset-bottom)); font-size: 10px; gap: 6px; }
       .mem-pill { padding: 2px 6px; font-size: 10px; }
       .thumb-rail { position: absolute; left: 0; top: 0; bottom: 0; z-index: 20; box-shadow: 8px 0 28px rgba(0, 0, 0, 0.2); }
       .hide-xs { display: none !important; }
@@ -335,13 +464,21 @@
         <span>InkSheet</span>
       </div>
       <div class="mode-switch" id="mode-switch">
-        <button type="button" class="active" data-mode="pdf">PDF<span class="hide-xs"> 工作室</span></button>
-        <button type="button" data-mode="image">图片<span class="hide-xs"> 工作室</span></button>
+        <button type="button" class="active" data-mode="pdf"><span data-i18n="mode_pdf">PDF</span><span class="hide-xs" data-i18n="mode_pdf_suf"> 工作室</span></button>
+        <button type="button" data-mode="image"><span data-i18n="mode_img">图片</span><span class="hide-xs" data-i18n="mode_img_suf"> 工作室</span></button>
       </div>
       <div class="nav-right">
-        <button type="button" class="btn primary" id="btn-open-file">导入</button>
-        <button type="button" class="btn accent" id="btn-export-main">导出</button>
-        <button type="button" class="btn sq" id="btn-theme" title="主题">◐</button>
+        <button type="button" class="btn primary" id="btn-open-file" data-i18n="open">导入</button>
+        <button type="button" class="btn accent" id="btn-export-main" data-i18n="export">导出</button>
+        <button type="button" class="btn sq hide-xs" id="btn-dock" data-i18n-title="dock_left_title" title="工具栏靠左">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" style="width:14px;height:14px;">
+            <rect x="2" y="2.5" width="12" height="11" rx="1.8"/>
+            <line id="dock-ico-line" x1="5.5" y1="2.5" x2="5.5" y2="13.5"/>
+          </svg>
+        </button>
+        <button type="button" class="btn sq hide-xs" id="btn-keys" data-i18n-title="keys_title" title="快捷键 (?)">?</button>
+        <button type="button" class="btn mini-lang" id="btn-lang" data-i18n="lang_btn" data-i18n-title="lang_title">EN</button>
+        <button type="button" class="btn sq" id="btn-theme" data-i18n-title="theme_title" title="切换主题">◐</button>
       </div>
     </div>
   </header>
@@ -349,55 +486,75 @@
   <!-- PDF STUDIO -->
   <section class="studio active" id="studio-pdf">
     <div class="toolbar" id="pdf-toolbar">
-      <button type="button" class="btn" id="btn-toggle-thumbs">页面栏</button>
-      <input class="inp" id="page-jump" type="number" min="1" value="1" title="跳转页码" style="width:46px;height:26px;font-family:var(--mono);font-size:11.5px;padding:0 5px;text-align:center;" />
-      <span id="page-total" style="font-family:var(--mono);font-size:11px;color:var(--muted);flex-shrink:0;">/ 0</span>
+      <button type="button" class="btn" id="btn-toggle-thumbs" data-i18n="thumbs">页面</button>
+      <div class="tb-inline-pair">
+        <input class="inp" id="page-jump" type="number" min="1" value="1" data-i18n-title="page_jump_title" style="width:42px;height:26px;font-family:var(--mono);font-size:11px;padding:0 4px;text-align:center;" />
+        <span id="page-total" style="font-family:var(--mono);font-size:10.5px;color:var(--muted);flex-shrink:0;">/ 0</span>
+      </div>
       <div class="tb-sep"></div>
-      <button type="button" class="btn" data-tool="pan" title="抓手 (V)">抓手</button>
-      <button type="button" class="btn active" data-tool="pen" title="钢笔 (P)">钢笔</button>
-      <button type="button" class="btn" data-tool="highlighter" title="荧光笔 (H)">荧光笔</button>
-      <button type="button" class="btn" data-tool="line" title="直线 (L · Shift对齐)">直线</button>
-      <button type="button" class="btn" data-tool="arrow" title="箭头 (A · Shift对齐)">箭头</button>
-      <button type="button" class="btn" data-tool="rect" title="矩形 (R · Shift正方)">矩形</button>
-      <button type="button" class="btn" data-tool="ellipse" title="椭圆 (O · Shift正圆)">椭圆</button>
-      <button type="button" class="btn" data-tool="text" title="文字 (T · 行内输入)">文字</button>
-      <button type="button" class="btn" data-tool="eraser-stroke" title="对象橡皮">对象橡皮</button>
-      <button type="button" class="btn" data-tool="eraser-partial" title="局部橡皮 (E)">局部橡皮</button>
+      <button type="button" class="btn" data-tool="pan" data-i18n="tool_pan" title="V">抓手</button>
+      <button type="button" class="btn active" data-tool="pen" data-i18n="tool_pen" title="P">钢笔</button>
+      <button type="button" class="btn" data-tool="highlighter" data-i18n="tool_highlighter" title="H">荧光笔</button>
+      <button type="button" class="btn" data-tool="line" data-i18n="tool_line" title="L">直线</button>
+      <button type="button" class="btn" data-tool="arrow" data-i18n="tool_arrow" title="A">箭头</button>
+      <button type="button" class="btn" data-tool="rect" data-i18n="tool_rect" title="R">矩形</button>
+      <button type="button" class="btn" data-tool="ellipse" data-i18n="tool_ellipse" title="O">椭圆</button>
+      <button type="button" class="btn" data-tool="text" data-i18n="tool_text" title="T">文字</button>
+      <button type="button" class="btn" data-tool="eraser-stroke" data-i18n="tool_eraser_stroke" title="X">整笔橡皮</button>
+      <button type="button" class="btn" data-tool="eraser-partial" data-i18n="tool_eraser_partial" title="E">局部橡皮</button>
+      <button type="button" class="btn" id="btn-pdf-palm" data-i18n="palm" data-i18n-title="palm_title">防误触</button>
       <div class="tb-sep"></div>
-      <button type="button" class="swatch active" data-color="#0284C7" style="background:#0284C7;"></button>
-      <button type="button" class="swatch" data-color="#DC2626" style="background:#DC2626;"></button>
-      <button type="button" class="swatch" data-color="#059669" style="background:#059669;"></button>
-      <button type="button" class="swatch" data-color="#15171C" style="background:#15171C;"></button>
-      <button type="button" class="swatch" data-color="#FACC15" style="background:#FACC15;"></button>
-      <input type="color" id="ink-color-pick" value="#0284C7" style="width:24px;height:24px;border:none;padding:0;background:transparent;cursor:pointer;flex-shrink:0;" />
-      <select class="inp" id="ink-width" style="height:26px;font-size:11.5px;padding:0 5px;">
-        <option value="0.0025">细</option>
-        <option value="0.004" selected>中</option>
-        <option value="0.007">粗</option>
-        <option value="0.011">特粗</option>
+      <div class="swatch-group">
+        <button type="button" class="color-trigger" id="btn-pdf-color-pop" data-i18n-title="color_more_title">
+          <span class="color-trigger-dot" id="pdf-color-dot"></span>
+        </button>
+        <button type="button" class="swatch active" data-color="#0284C7" style="background:#0284C7;"></button>
+        <button type="button" class="swatch" data-color="#DC2626" style="background:#DC2626;"></button>
+        <button type="button" class="swatch" data-color="#059669" style="background:#059669;"></button>
+        <button type="button" class="swatch" data-color="#15171C" style="background:#15171C;"></button>
+        <button type="button" class="swatch" data-color="#FACC15" style="background:#FACC15;"></button>
+      </div>
+      <select class="inp" id="ink-width" style="height:26px;font-size:11px;padding:0 4px;">
+        <option value="0.0025" data-i18n="w_thin">细</option>
+        <option value="0.004" selected data-i18n="w_med">中</option>
+        <option value="0.007" data-i18n="w_thick">粗</option>
+        <option value="0.011" data-i18n="w_xthick">特粗</option>
+      </select>
+      <select class="inp eraser-sel" id="pdf-eraser-size" data-i18n-title="pop_eraser" style="height:26px;font-size:11px;padding:0 4px;">
+        <option value="0.012" data-i18n="e_sm">小橡皮</option>
+        <option value="0.022" selected data-i18n="e_md">中橡皮</option>
+        <option value="0.036" data-i18n="e_lg">大橡皮</option>
+        <option value="0.052" data-i18n="e_xl">超大</option>
       </select>
       <div class="tb-sep"></div>
-      <button type="button" class="btn" id="btn-pdf-undo" title="撤销 (Ctrl+Z)">撤销</button>
-      <button type="button" class="btn" id="btn-pdf-redo" title="重做 (Ctrl+Shift+Z)">重做</button>
-      <button type="button" class="btn danger" id="btn-pdf-clear-ink" title="清空当前页墨迹">清墨迹</button>
+      <div class="tb-inline-pair">
+        <button type="button" class="btn" id="btn-pdf-undo" data-i18n="undo" title="Ctrl+Z">撤销</button>
+        <button type="button" class="btn" id="btn-pdf-redo" data-i18n="redo" title="Ctrl+Y">重做</button>
+      </div>
+      <button type="button" class="btn danger" id="btn-pdf-clear-ink" data-i18n="clear_ink" title="Shift+Delete">清墨迹</button>
       <div class="tb-sep"></div>
-      <button type="button" class="btn" id="btn-zoom-out" title="缩小 (-)">−</button>
-      <span id="zoom-lbl" style="font-family:var(--mono);font-size:11.5px;min-width:42px;text-align:center;flex-shrink:0;">115%</span>
-      <button type="button" class="btn" id="btn-zoom-in" title="放大 (+)">+</button>
-      <button type="button" class="btn" id="btn-zoom-fit" title="适应宽度 (0)">适应</button>
+      <div class="tb-inline-pair">
+        <button type="button" class="btn" id="btn-zoom-out" title="-">−</button>
+        <button type="button" class="btn" id="btn-zoom-in" title="+">+</button>
+      </div>
+      <span id="zoom-lbl" style="font-family:var(--mono);font-size:11px;min-width:38px;text-align:center;flex-shrink:0;">115%</span>
+      <button type="button" class="btn" id="btn-zoom-fit" data-i18n="fit" title="0">适应</button>
       <div class="tb-sep"></div>
-      <button type="button" class="btn" id="btn-pdf-blank">+空白页</button>
-      <button type="button" class="btn" id="btn-pdf-merge">合并</button>
-      <button type="button" class="btn" id="btn-pdf-split">拆分</button>
-      <button type="button" class="btn" id="btn-pdf-compress">压缩</button>
-      <button type="button" class="btn" id="btn-pdf-stamp">水印/页码</button>
-      <button type="button" class="btn" id="btn-pdf-to-img">转图片</button>
-      <button type="button" class="btn" id="btn-imgs-to-pdf">图转PDF</button>
+      <button type="button" class="btn" id="btn-pdf-blank" data-i18n="blank_page">+空白页</button>
+      <button type="button" class="btn" id="btn-pdf-merge" data-i18n="merge">合并</button>
+      <button type="button" class="btn" id="btn-pdf-split" data-i18n="split">拆分</button>
+      <button type="button" class="btn" id="btn-pdf-compress" data-i18n="compress">压缩</button>
+      <button type="button" class="btn" id="btn-pdf-stamp" data-i18n="stamp">水印/页码</button>
+      <button type="button" class="btn" id="btn-pdf-to-img" data-i18n="to_img">转图片</button>
+      <button type="button" class="btn" id="btn-imgs-to-pdf" data-i18n="imgs_to_pdf">图转PDF</button>
     </div>
     <div class="pdf-body">
       <aside class="thumb-rail" id="thumb-rail"></aside>
       <div class="pdf-viewport" id="pdf-viewport">
-        <div class="pdf-empty">点击右上角「导入」选择 PDF（或直接拖入 / Ctrl+V 粘贴图片），支持矢量涂鸦、行内中文文字、双模式橡皮、页面重排/复制/旋转/删除、合并拆分压缩及水印导出。<br />采用有界 LRU 画布池，彻底杜绝大 PDF 内存泄露。</div>
+        <div class="pdf-empty">
+          <strong style="color:var(--ink);font-size:14px;" data-i18n="pdf_empty_title">拖入或点击「导入」打开 PDF</strong><br />
+          <span style="font-size:12px;" data-i18n="pdf_empty_sub">本地零上传 · 有界 LRU 画布池</span>
+        </div>
       </div>
     </div>
   </section>
@@ -405,10 +562,12 @@
   <!-- IMAGE STUDIO -->
   <section class="studio" id="studio-image">
     <div class="toolbar" id="img-toolbar">
-      <button type="button" class="btn active" id="btn-img-mode-ink">涂鸦标注</button>
-      <button type="button" class="btn" id="btn-img-mode-crop">裁切</button>
+      <div class="tb-inline-pair">
+        <button type="button" class="btn active" id="btn-img-mode-ink" data-i18n="img_ink">涂鸦</button>
+        <button type="button" class="btn" id="btn-img-mode-crop" data-i18n="img_crop" title="C">裁切</button>
+      </div>
       <div class="tb-sep"></div>
-      <button type="button" class="btn" data-ratio="free">自由</button>
+      <button type="button" class="btn" data-ratio="free" data-i18n="ratio_free">自由</button>
       <button type="button" class="btn" data-ratio="1">1:1</button>
       <button type="button" class="btn" data-ratio="1.3333">4:3</button>
       <button type="button" class="btn" data-ratio="1.5">3:2</button>
@@ -416,54 +575,75 @@
       <button type="button" class="btn" data-ratio="1.7778">16:9</button>
       <button type="button" class="btn" data-ratio="0.5625">9:16</button>
       <button type="button" class="btn" data-ratio="0.7071">A4</button>
-      <input class="inp" id="crop-px-w" type="number" placeholder="宽px" style="width:66px;height:26px;font-size:11.5px;" />
-      <span style="font-size:11px;color:var(--muted);flex-shrink:0;">×</span>
-      <input class="inp" id="crop-px-h" type="number" placeholder="高px" style="width:66px;height:26px;font-size:11.5px;" />
-      <button type="button" class="btn accent" id="btn-crop-apply">应用裁切</button>
-      <button type="button" class="btn" id="btn-px-resize">按像素缩放</button>
+      <div class="tb-inline-pair crop-wh-pair">
+        <input class="inp" id="crop-px-w" type="number" data-i18n-ph="crop_w_ph" placeholder="宽" style="width:54px;height:26px;font-size:11px;" />
+        <input class="inp" id="crop-px-h" type="number" data-i18n-ph="crop_h_ph" placeholder="高" style="width:54px;height:26px;font-size:11px;" />
+      </div>
+      <button type="button" class="btn accent" id="btn-crop-apply" data-i18n="crop_apply">应用裁切</button>
+      <button type="button" class="btn" id="btn-px-resize" data-i18n="px_resize">缩放</button>
       <div class="tb-sep"></div>
-      <button type="button" class="btn" id="btn-img-rotl" title="左旋90°">↺</button>
-      <button type="button" class="btn" id="btn-img-rotr" title="右旋90°">↻</button>
-      <button type="button" class="btn" id="btn-img-fliph" title="水平翻转">⇄</button>
-      <button type="button" class="btn" id="btn-img-flipv" title="垂直翻转">⇅</button>
-      <button type="button" class="btn" id="btn-img-adjust">色彩调节</button>
+      <div class="tb-inline-pair">
+        <button type="button" class="btn" id="btn-img-rotl">↺</button>
+        <button type="button" class="btn" id="btn-img-rotr">↻</button>
+      </div>
+      <div class="tb-inline-pair">
+        <button type="button" class="btn" id="btn-img-fliph">⇄</button>
+        <button type="button" class="btn" id="btn-img-flipv">⇅</button>
+      </div>
+      <button type="button" class="btn" id="btn-img-adjust" data-i18n="adjust">调色</button>
       <div class="tb-sep"></div>
-      <button type="button" class="btn active" data-img-tool="pen">画笔</button>
-      <button type="button" class="btn" data-img-tool="mosaic">马赛克</button>
-      <button type="button" class="btn" data-img-tool="arrow">箭头</button>
-      <button type="button" class="btn" data-img-tool="rect">框选</button>
-      <button type="button" class="btn" data-img-tool="ellipse">椭圆</button>
-      <button type="button" class="btn" data-img-tool="text">文字</button>
-      <button type="button" class="btn" data-img-tool="eraser-partial">橡皮</button>
+      <button type="button" class="btn active" data-img-tool="pen" data-i18n="tool_pen" title="P">画笔</button>
+      <button type="button" class="btn" data-img-tool="mosaic" data-i18n="tool_mosaic" title="M">马赛克</button>
+      <button type="button" class="btn" data-img-tool="arrow" data-i18n="tool_arrow" title="A">箭头</button>
+      <button type="button" class="btn" data-img-tool="rect" data-i18n="tool_rect" title="R">框选</button>
+      <button type="button" class="btn" data-img-tool="ellipse" data-i18n="tool_ellipse" title="O">椭圆</button>
+      <button type="button" class="btn" data-img-tool="text" data-i18n="tool_text" title="T">文字</button>
+      <button type="button" class="btn" data-img-tool="eraser-partial" data-i18n="tool_eraser_short" title="E">橡皮</button>
+      <button type="button" class="btn" id="btn-img-palm" data-i18n="palm" data-i18n-title="palm_title">防误触</button>
       <div class="tb-sep"></div>
-      <button type="button" class="img-swatch active" data-color="#0284C7" style="background:#0284C7;"></button>
-      <button type="button" class="img-swatch" data-color="#DC2626" style="background:#DC2626;"></button>
-      <button type="button" class="img-swatch" data-color="#059669" style="background:#059669;"></button>
-      <button type="button" class="img-swatch" data-color="#15171C" style="background:#15171C;"></button>
-      <button type="button" class="img-swatch" data-color="#FACC15" style="background:#FACC15;"></button>
-      <input type="color" id="img-color-pick" value="#0284C7" style="width:24px;height:24px;border:none;padding:0;background:transparent;cursor:pointer;flex-shrink:0;" />
-      <select class="inp" id="img-width" style="height:26px;font-size:11.5px;padding:0 5px;">
-        <option value="0.0025">细</option>
-        <option value="0.004" selected>中</option>
-        <option value="0.007">粗</option>
-        <option value="0.011">特粗</option>
+      <div class="swatch-group">
+        <button type="button" class="color-trigger" id="btn-img-color-pop" data-i18n-title="color_more_title">
+          <span class="color-trigger-dot" id="img-color-dot"></span>
+        </button>
+        <button type="button" class="img-swatch active" data-color="#0284C7" style="background:#0284C7;"></button>
+        <button type="button" class="img-swatch" data-color="#DC2626" style="background:#DC2626;"></button>
+        <button type="button" class="img-swatch" data-color="#059669" style="background:#059669;"></button>
+        <button type="button" class="img-swatch" data-color="#15171C" style="background:#15171C;"></button>
+        <button type="button" class="img-swatch" data-color="#FACC15" style="background:#FACC15;"></button>
+      </div>
+      <select class="inp" id="img-width" style="height:26px;font-size:11px;padding:0 4px;">
+        <option value="0.0025" data-i18n="w_thin">细</option>
+        <option value="0.004" selected data-i18n="w_med">中</option>
+        <option value="0.007" data-i18n="w_thick">粗</option>
+        <option value="0.011" data-i18n="w_xthick">特粗</option>
+      </select>
+      <select class="inp eraser-sel" id="img-eraser-size" data-i18n-title="pop_eraser" style="height:26px;font-size:11px;padding:0 4px;">
+        <option value="0.012" data-i18n="e_sm">小橡皮</option>
+        <option value="0.022" selected data-i18n="e_md">中橡皮</option>
+        <option value="0.036" data-i18n="e_lg">大橡皮</option>
+        <option value="0.052" data-i18n="e_xl">超大</option>
       </select>
       <div class="tb-sep"></div>
-      <button type="button" class="btn" id="btn-img-undo">撤销</button>
-      <button type="button" class="btn" id="btn-img-redo">重做</button>
-      <button type="button" class="btn danger" id="btn-img-clear-ink">清涂鸦</button>
+      <div class="tb-inline-pair">
+        <button type="button" class="btn" id="btn-img-undo" data-i18n="undo">撤销</button>
+        <button type="button" class="btn" id="btn-img-redo" data-i18n="redo">重做</button>
+      </div>
+      <button type="button" class="btn danger" id="btn-img-clear-ink" data-i18n="clear_img_ink">清涂鸦</button>
       <div class="tb-sep"></div>
-      <select class="inp" id="img-exp-fmt" style="height:26px;font-size:11.5px;padding:0 5px;">
+      <select class="inp" id="img-exp-fmt" style="height:26px;font-size:11px;padding:0 4px;">
         <option value="image/webp">WebP</option>
         <option value="image/png">PNG</option>
         <option value="image/jpeg">JPEG</option>
       </select>
-      <input id="img-exp-q" type="number" min="0.4" max="1" step="0.05" value="0.88" class="inp" style="width:58px;height:26px;font-size:11.5px;" />
-      <button type="button" class="btn" id="btn-img-copy">复制</button>
-      <button type="button" class="btn" id="btn-img-to-pdf">转单页 PDF</button>
+      <input id="img-exp-q" type="number" min="0.4" max="1" step="0.05" value="0.88" class="inp" style="width:52px;height:26px;font-size:11px;" />
+      <button type="button" class="btn" id="btn-img-copy" data-i18n="copy">复制</button>
+      <button type="button" class="btn" id="btn-img-to-pdf" data-i18n="to_pdf_1">转PDF</button>
     </div>
     <div class="img-stage" id="img-stage">
-      <div class="pdf-empty" id="img-empty">点击右上角「导入」选择图片，或直接拖入 / Ctrl+V 粘贴截图；支持自由/比例/精确像素裁切、色彩调节、旋转翻转、马赛克打码、矢量涂鸦及无 EXIF 转格式导出。</div>
+      <div class="pdf-empty" id="img-empty">
+        <strong style="color:var(--ink);font-size:14px;" data-i18n="img_empty_title">拖入、粘贴或导入图片</strong><br />
+        <span style="font-size:12px;" data-i18n="img_empty_sub">裁切 · 调色 · 涂鸦 · 无 EXIF 导出</span>
+      </div>
       <div class="img-wrap" id="img-wrap" style="display:none;">
         <canvas class="base-img" id="img-base"></canvas>
         <canvas class="img-ink" id="img-ink"></canvas>
@@ -486,13 +666,37 @@
   </section>
 
   <footer class="statusbar">
-    <span id="status-left">本地零上传 · 就绪</span>
-    <span class="mem-pill" id="mem-pill">画布池: 0/8 · RAM Safe</span>
+    <span id="status-left" data-i18n="status_ready">本地零上传 · 就绪</span>
+    <span class="mem-pill" id="mem-pill">0/8 RAM</span>
   </footer>
+
+  <!-- Color, Brush & Eraser Popover -->
+  <div class="popover" id="color-popover">
+    <div class="pop-title"><span data-i18n="pop_colors">预设与自定义色</span><button type="button" class="btn sq" id="btn-pop-close" style="height:22px;width:22px;font-size:12px;">×</button></div>
+    <div class="pop-grid" id="pop-presets"></div>
+    <div class="pop-custom-row" id="pop-custom-list"></div>
+    <div class="pop-add-row">
+      <input type="color" id="pop-color-pick" value="#0284C7" />
+      <input class="inp" id="pop-hex-inp" value="#0284C7" style="flex:1;min-width:0;height:28px;font-family:var(--mono);font-size:11.5px;" />
+      <button type="button" class="btn primary" id="btn-pop-save-color" style="height:28px;padding:0 8px;font-size:11.5px;" data-i18n="pop_save">+ 保存</button>
+    </div>
+    <div class="slider-row">
+      <div class="slider-head"><span data-i18n="pop_width">笔刷粗细</span><span id="pop-w-val">4.0</span></div>
+      <input id="pop-width" type="range" min="0.0015" max="0.016" step="0.0005" value="0.004" />
+    </div>
+    <div class="slider-row">
+      <div class="slider-head"><span data-i18n="pop_opacity">不透明度</span><span id="pop-o-val">100%</span></div>
+      <input id="pop-opacity" type="range" min="0.2" max="1" step="0.05" value="1" />
+    </div>
+    <div class="slider-row">
+      <div class="slider-head"><span data-i18n="pop_eraser">橡皮半径</span><span id="pop-e-val">2.2%</span></div>
+      <input id="pop-eraser" type="range" min="0.008" max="0.060" step="0.002" value="0.022" />
+    </div>
+  </div>
 
   <!-- Global Drag & Drop Overlay -->
   <div class="drop-overlay" id="drop-overlay">
-    <div class="drop-card">松开即可导入 PDF / 图片<br /><span style="font-size:12.5px;font-weight:500;color:var(--muted);">多份 PDF 自动合并 · 多张图片自动转 PDF</span></div>
+    <div class="drop-card"><span data-i18n="drop_title">松开导入文件</span><br /><span style="font-size:12px;font-weight:500;color:var(--muted);" data-i18n="drop_sub">多 PDF 自动合并 · 多图转 PDF</span></div>
   </div>
 
   <!-- Hidden file inputs -->
@@ -504,29 +708,29 @@
   <!-- Split Modal -->
   <div class="modal-bg" id="modal-split">
     <div class="modal">
-      <strong style="font-size:14.5px;">拆分 / 提取 PDF 页面</strong>
-      <input class="inp" id="split-range" value="1" placeholder="如 1-3, 5" style="font-family:var(--mono);" />
+      <strong style="font-size:14px;" data-i18n="split_title">拆分 / 提取页面</strong>
+      <input class="inp" id="split-range" value="1" data-i18n-ph="split_range_ph" style="font-family:var(--mono);" />
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="btn primary" id="btn-do-split-range" style="flex:1;">提取为新 PDF</button>
-        <button type="button" class="btn accent" id="btn-do-split-all" style="flex:1;">逐页拆成 ZIP</button>
+        <button type="button" class="btn primary" id="btn-do-split-range" style="flex:1;" data-i18n="split_extract">提取为 PDF</button>
+        <button type="button" class="btn accent" id="btn-do-split-all" style="flex:1;" data-i18n="split_zip">逐页拆 ZIP</button>
       </div>
-      <button type="button" class="btn" data-close="modal-split">关闭</button>
+      <button type="button" class="btn" data-close="modal-split" data-i18n="close">关闭</button>
     </div>
   </div>
 
   <!-- Compress Modal -->
   <div class="modal-bg" id="modal-compress">
     <div class="modal">
-      <strong style="font-size:14.5px;">压缩 PDF</strong>
+      <strong style="font-size:14px;" data-i18n="comp_title">压缩 PDF</strong>
       <select class="inp" id="comp-preset">
-        <option value="lossless">无损结构清理（保留矢量文字）</option>
-        <option value="balanced" selected>均衡压缩（1.2x · JPEG 0.68）</option>
-        <option value="small">极限体积（0.95x · JPEG 0.48）</option>
+        <option value="lossless" data-i18n="comp_lossless">无损清理</option>
+        <option value="balanced" selected data-i18n="comp_balanced">均衡 (1.2×)</option>
+        <option value="small" data-i18n="comp_small">极限体积 (0.95×)</option>
       </select>
       <div id="comp-report" style="font-size:12px;color:var(--muted);"></div>
       <div style="display:flex;gap:8px;">
-        <button type="button" class="btn primary" id="btn-do-compress" style="flex:1;">开始压缩并下载</button>
-        <button type="button" class="btn" data-close="modal-compress">关闭</button>
+        <button type="button" class="btn primary" id="btn-do-compress" style="flex:1;" data-i18n="comp_go">压缩并下载</button>
+        <button type="button" class="btn" data-close="modal-compress" data-i18n="close">关闭</button>
       </div>
     </div>
   </div>
@@ -534,19 +738,19 @@
   <!-- Watermark / Page Numbers Modal -->
   <div class="modal-bg" id="modal-stamp">
     <div class="modal">
-      <strong style="font-size:14.5px;">水印 / 页码导出</strong>
-      <input class="inp" id="stamp-watermark" placeholder="斜向水印文字（可留空），如：仅供审阅" />
+      <strong style="font-size:14px;" data-i18n="stamp_title">水印与页码</strong>
+      <input class="inp" id="stamp-watermark" data-i18n-ph="stamp_ph" />
       <div class="slider-row">
-        <div class="slider-head"><span>水印不透明度</span><span id="stamp-op-val">18%</span></div>
+        <div class="slider-head"><span data-i18n="stamp_op">不透明度</span><span id="stamp-op-val">18%</span></div>
         <input id="stamp-opacity" type="range" min="0.05" max="0.6" step="0.01" value="0.18" />
       </div>
       <label class="chk-row">
         <input type="checkbox" id="stamp-page-nums" checked />
-        <span>在每页底部居中印制页码（1 / N）</span>
+        <span data-i18n="stamp_nums">底部居中页码 (1 / N)</span>
       </label>
       <div style="display:flex;gap:8px;">
-        <button type="button" class="btn primary" id="btn-do-stamp-export" style="flex:1;">导出含水印/页码 PDF</button>
-        <button type="button" class="btn" data-close="modal-stamp">关闭</button>
+        <button type="button" class="btn primary" id="btn-do-stamp-export" style="flex:1;" data-i18n="stamp_go">导出 PDF</button>
+        <button type="button" class="btn" data-close="modal-stamp" data-i18n="close">关闭</button>
       </div>
     </div>
   </div>
@@ -554,34 +758,61 @@
   <!-- Image Adjustments Modal -->
   <div class="modal-bg" id="modal-adjust">
     <div class="modal">
-      <strong style="font-size:14.5px;">图片色彩调节（实时预览）</strong>
+      <strong style="font-size:14px;" data-i18n="adj_title">色彩调节</strong>
       <div class="slider-row">
-        <div class="slider-head"><span>亮度 Brightness</span><span id="adj-b-val">100%</span></div>
+        <div class="slider-head"><span data-i18n="adj_b">亮度</span><span id="adj-b-val">100%</span></div>
         <input id="adj-brightness" type="range" min="40" max="180" value="100" />
       </div>
       <div class="slider-row">
-        <div class="slider-head"><span>对比度 Contrast</span><span id="adj-c-val">100%</span></div>
+        <div class="slider-head"><span data-i18n="adj_c">对比度</span><span id="adj-c-val">100%</span></div>
         <input id="adj-contrast" type="range" min="40" max="200" value="100" />
       </div>
       <div class="slider-row">
-        <div class="slider-head"><span>饱和度 Saturation</span><span id="adj-s-val">100%</span></div>
+        <div class="slider-head"><span data-i18n="adj_s">饱和度</span><span id="adj-s-val">100%</span></div>
         <input id="adj-saturate" type="range" min="0" max="220" value="100" />
       </div>
       <div class="slider-row">
-        <div class="slider-head"><span>灰度 Grayscale</span><span id="adj-g-val">0%</span></div>
+        <div class="slider-head"><span data-i18n="adj_g">灰度</span><span id="adj-g-val">0%</span></div>
         <input id="adj-grayscale" type="range" min="0" max="100" value="0" />
       </div>
       <div style="display:flex;gap:8px;">
-        <button type="button" class="btn" id="btn-adj-reset">重置</button>
-        <button type="button" class="btn primary" id="btn-adj-apply" style="flex:1;">应用到图片</button>
-        <button type="button" class="btn" data-close="modal-adjust">关闭</button>
+        <button type="button" class="btn" id="btn-adj-reset" data-i18n="reset">重置</button>
+        <button type="button" class="btn primary" id="btn-adj-apply" style="flex:1;" data-i18n="apply">应用</button>
+        <button type="button" class="btn" data-close="modal-adjust" data-i18n="close">关闭</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Shortcuts Modal -->
+  <div class="modal-bg" id="modal-keys">
+    <div class="modal">
+      <strong style="font-size:14px;" data-i18n="keys_modal_title">快捷键</strong>
+      <div class="keys-group">
+        <div class="keys-sec" data-i18n="keys_global">通用</div>
+        <div class="key-row"><span data-i18n="key_undo">撤销 / 重做</span><span><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd></span></div>
+        <div class="key-row"><span data-i18n="key_del_last">删除最后一笔</span><span><kbd>Backspace</kbd> / <kbd>Del</kbd></span></div>
+        <div class="key-row"><span data-i18n="key_clear">清空当前页墨迹</span><kbd>Shift+Del</kbd></div>
+        <div class="key-row"><span data-i18n="key_bracket">增减笔刷 / 橡皮尺寸</span><span><kbd>[</kbd> / <kbd>]</kbd></span></div>
+        <div class="key-row"><span data-i18n="key_colors">快速切换 1–9 色</span><kbd>1–9</kbd></div>
+        <div class="keys-sec" data-i18n="keys_pdf">PDF 工具</div>
+        <div class="key-row"><span data-i18n="tool_pan">抓手</span><kbd>V</kbd></div>
+        <div class="key-row"><span data-i18n="tool_pen">钢笔</span><kbd>P</kbd></div>
+        <div class="key-row"><span data-i18n="tool_highlighter">荧光笔</span><kbd>H</kbd></div>
+        <div class="key-row"><span data-i18n="tool_eraser_partial">局部橡皮</span><span><kbd>E</kbd> / <kbd>X</kbd></span></div>
+        <div class="key-row"><span data-i18n="key_zoom">缩放 / 适应</span><span><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></span></div>
+        <div class="key-row"><span data-i18n="key_nav">上下翻页</span><span><kbd>PgUp</kbd> / <kbd>PgDn</kbd></span></div>
+        <div class="keys-sec" data-i18n="keys_img">图片工具</div>
+        <div class="key-row"><span data-i18n="tool_mosaic">马赛克</span><kbd>M</kbd></div>
+        <div class="key-row"><span data-i18n="key_crop">切换裁切模式</span><kbd>C</kbd></div>
+      </div>
+      <button type="button" class="btn" data-close="modal-keys" data-i18n="close">关闭</button>
     </div>
   </div>
 
   <div class="toast" id="toast"></div>
 
   <script src="./vendor/pdf-lib.min.js"></script>
+  <script src="./inksheet-i18n.js"></script>
   <script src="./inksheet-zip.js"></script>
   <script src="./inksheet-ink.js"></script>
   <script src="./inksheet-pdf.js"></script>
@@ -590,14 +821,36 @@
     (function () {
       'use strict';
       const $ = (id) => document.getElementById(id);
+      const t = (k, v) => InksheetI18n.t(k, v);
+
+      const PRESET_COLORS = [
+        '#0284C7', '#2563EB', '#DC2626', '#EA580C', '#FACC15',
+        '#059669', '#7C3AED', '#DB2777', '#15171C', '#FFFFFF'
+      ];
+      let customColors = [];
+      try {
+        const raw = JSON.parse(localStorage.getItem('inksheet_custom_colors') || '[]');
+        if (Array.isArray(raw)) customColors = raw.filter((c) => /^#[0-9a-fA-F]{6}$/.test(c)).slice(0, 8);
+      } catch (_) {}
+
       let mode = 'pdf';
-      const toolState = { tool: 'pen', color: '#0284C7', width: 0.004, opacity: 1 };
       let imgTool = 'pen';
+      let savedPalm = false;
+      try { savedPalm = localStorage.getItem('inksheet_palm_reject') === '1'; } catch (_) {}
+
+      const toolState = {
+        tool: 'pen',
+        color: '#0284C7',
+        width: 0.004,
+        opacity: 1,
+        eraserRadius: 0.022,
+        palmReject: savedPalm
+      };
 
       let toastTimer = 0;
       const toast = (m) => {
         const el = $('toast'); el.textContent = m; el.classList.add('show');
-        clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+        clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 1900);
       };
       const fmtB = (b) => b < 1024 ? b + ' B' : (b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(2) + ' MB');
       const dlBlob = (blob, name) => {
@@ -606,33 +859,143 @@
         setTimeout(() => URL.revokeObjectURL(u), 5000);
       };
 
-      const syncColorUi = (color) => {
-        toolState.color = color;
-        $('ink-color-pick').value = color;
-        $('img-color-pick').value = color;
-        document.querySelectorAll('#pdf-toolbar .swatch, #img-toolbar .img-swatch').forEach((x) => {
-          x.classList.toggle('active', x.dataset.color.toLowerCase() === color.toLowerCase());
+      /* Color / Width / Opacity / Eraser / Palm Sync */
+      const renderColorPopover = () => {
+        const pre = $('pop-presets');
+        pre.innerHTML = '';
+        PRESET_COLORS.forEach((hex, idx) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'pop-dot' + (toolState.color.toLowerCase() === hex.toLowerCase() ? ' active' : '');
+          b.style.background = hex;
+          b.title = idx < 9 ? `${hex} (${idx + 1})` : hex;
+          b.onclick = () => syncColorUi(hex);
+          pre.appendChild(b);
+        });
+        const cus = $('pop-custom-list');
+        cus.innerHTML = '';
+        customColors.forEach((hex) => {
+          const wrap = document.createElement('div');
+          wrap.className = 'pop-custom-chip';
+          wrap.style.background = hex;
+          wrap.title = hex;
+          wrap.onclick = (e) => {
+            if (e.target.classList.contains('del-x')) return;
+            syncColorUi(hex);
+          };
+          const dx = document.createElement('button');
+          dx.type = 'button'; dx.className = 'del-x'; dx.textContent = '×';
+          dx.onclick = (e) => { e.stopPropagation(); removeCustomColor(hex); };
+          wrap.appendChild(dx);
+          cus.appendChild(wrap);
         });
       };
 
-      const syncWidthUi = (val) => {
-        toolState.width = Number(val);
-        $('ink-width').value = String(val);
-        $('img-width').value = String(val);
+      const saveCustomColors = () => {
+        try { localStorage.setItem('inksheet_custom_colors', JSON.stringify(customColors)); } catch (_) {}
+      };
+      const addCustomColor = (hex) => {
+        const norm = String(hex || '').trim().toUpperCase();
+        if (!/^#[0-9A-F]{6}$/.test(norm)) return false;
+        if (customColors.includes(norm)) { syncColorUi(norm); return true; }
+        if (customColors.length >= 8) { toast(t('t_color_limit')); return false; }
+        customColors.push(norm);
+        saveCustomColors();
+        syncColorUi(norm);
+        toast(t('t_color_saved'));
+        return true;
+      };
+      const removeCustomColor = (hex) => {
+        customColors = customColors.filter((c) => c.toUpperCase() !== String(hex).toUpperCase());
+        saveCustomColors();
+        renderColorPopover();
       };
 
+      const syncColorUi = (color) => {
+        const norm = String(color || '#0284C7');
+        toolState.color = norm;
+        $('pdf-color-dot').style.background = norm;
+        $('img-color-dot').style.background = norm;
+        $('pop-color-pick').value = /^#[0-9a-fA-F]{6}$/.test(norm) ? norm : '#0284C7';
+        $('pop-hex-inp').value = norm.toUpperCase();
+        document.querySelectorAll('#pdf-toolbar .swatch, #img-toolbar .img-swatch').forEach((x) => {
+          x.classList.toggle('active', x.dataset.color.toLowerCase() === norm.toLowerCase());
+        });
+        renderColorPopover();
+      };
+
+      const syncWidthUi = (val) => {
+        const v = Math.max(0.0015, Math.min(0.016, Number(val) || 0.004));
+        toolState.width = v;
+        $('pop-width').value = String(v);
+        $('pop-w-val').textContent = (v * 1000).toFixed(1);
+        const match = ['0.0025', '0.004', '0.007', '0.011'].find((opt) => Math.abs(Number(opt) - v) < 0.0008);
+        if (match) { $('ink-width').value = match; $('img-width').value = match; }
+      };
+
+      const syncOpacityUi = (val) => {
+        const v = Math.max(0.2, Math.min(1, Number(val) || 1));
+        toolState.opacity = v;
+        $('pop-opacity').value = String(v);
+        $('pop-o-val').textContent = Math.round(v * 100) + '%';
+      };
+
+      const syncEraserUi = (val) => {
+        const v = Math.max(0.008, Math.min(0.06, Number(val) || 0.022));
+        toolState.eraserRadius = v;
+        $('pop-eraser').value = String(v);
+        $('pop-e-val').textContent = (v * 100).toFixed(1) + '%';
+        const match = ['0.012', '0.022', '0.036', '0.052'].find((opt) => Math.abs(Number(opt) - v) < 0.005);
+        if (match) { $('pdf-eraser-size').value = match; $('img-eraser-size').value = match; }
+        pdfStudio._redrawLiveInk();
+        imgEditor.inkCtrl.redraw();
+      };
+
+      const syncPalmUi = () => {
+        $('btn-pdf-palm').classList.toggle('active', !!toolState.palmReject);
+        $('btn-img-palm').classList.toggle('active', !!toolState.palmReject);
+        pdfStudio.syncInteractiveTool();
+        imgEditor.syncInteractiveTool();
+      };
+
+      const setPalmReject = (on) => {
+        toolState.palmReject = !!on;
+        try { localStorage.setItem('inksheet_palm_reject', on ? '1' : '0'); } catch (_) {}
+        syncPalmUi();
+        toast(t(on ? 't_palm_on' : 't_palm_off'));
+      };
+
+      const setDock = (side) => {
+        const next = side === 'left' ? 'left' : 'top';
+        document.documentElement.setAttribute('data-dock', next);
+        try { localStorage.setItem('inksheet_dock', next); } catch (_) {}
+        const ln = $('dock-ico-line');
+        if (next === 'left') {
+          ln.setAttribute('x1', '5.5'); ln.setAttribute('y1', '2.5');
+          ln.setAttribute('x2', '5.5'); ln.setAttribute('y2', '13.5');
+          $('btn-dock').setAttribute('title', t('dock_top_title'));
+        } else {
+          ln.setAttribute('x1', '2'); ln.setAttribute('y1', '5.8');
+          ln.setAttribute('x2', '14'); ln.setAttribute('y2', '5.8');
+          $('btn-dock').setAttribute('title', t('dock_left_title'));
+        }
+      };
+
+      /* Core Studio Instances */
+      let lastPdfStats = null;
       const pdfStudio = new InksheetPdfStudio({
         viewportEl: $('pdf-viewport'),
         thumbsEl: $('thumb-rail'),
         getToolState: () => toolState,
         onToast: toast,
         onStats: (s) => {
+          lastPdfStats = s;
           $('zoom-lbl').textContent = Math.round(s.zoom * 100) + '%';
           $('page-total').textContent = `/ ${s.pageCount}`;
           if (document.activeElement !== $('page-jump')) $('page-jump').value = String(s.activePage || 1);
           $('page-jump').max = String(Math.max(1, s.pageCount));
-          $('status-left').textContent = `${s.fileName} · ${s.pageCount} 页 · 墨迹 ${s.inkCount} 笔`;
-          $('mem-pill').textContent = `画布池: ${s.activeCanvases}/${s.maxCanvases} · RAM Safe`;
+          $('status-left').textContent = t('status_pdf', { name: s.fileName, pages: s.pageCount, ink: s.inkCount });
+          $('mem-pill').textContent = t('mem_pill', { active: s.activeCanvases, max: s.maxCanvases });
         }
       });
 
@@ -644,15 +1007,72 @@
         cropBadge: $('crop-badge'),
         getToolState: () => ({ ...toolState, tool: imgTool }),
         onChange: (info) => {
-          $('status-left').textContent = `${info.fileName} · ${info.width}×${info.height} px · 墨迹 ${info.inkCount} 笔`;
+          $('status-left').textContent = t('status_img', { name: info.fileName, w: info.width, h: info.height, ink: info.inkCount });
         },
         onCropChange: (pw, ph) => {
-          if (!$('crop-px-w').value) $('crop-px-w').placeholder = `${pw}px`;
-          if (!$('crop-px-h').value) $('crop-px-h').placeholder = `${ph}px`;
+          if (!$('crop-px-w').value) $('crop-px-w').placeholder = `${pw}`;
+          if (!$('crop-px-h').value) $('crop-px-h').placeholder = `${ph}`;
         }
       });
 
-      /* Mode Switch */
+      /* Popover open/close */
+      const colorPop = $('color-popover');
+      const openColorPopover = (anchorEl) => {
+        renderColorPopover();
+        colorPop.classList.add('open');
+        const r = anchorEl.getBoundingClientRect();
+        const pw = 256, ph = colorPop.offsetHeight || 290;
+        let left = r.left;
+        let top = r.bottom + 6;
+        if (document.documentElement.getAttribute('data-dock') === 'left' && window.innerWidth > 680) {
+          left = r.right + 8;
+          top = r.top;
+        }
+        left = Math.max(8, Math.min(window.innerWidth - pw - 8, left));
+        top = Math.max(8, Math.min(window.innerHeight - ph - 8, top));
+        colorPop.style.left = `${left}px`;
+        colorPop.style.top = `${top}px`;
+      };
+      $('btn-pdf-color-pop').onclick = (e) => { e.stopPropagation(); openColorPopover(e.currentTarget); };
+      $('btn-img-color-pop').onclick = (e) => { e.stopPropagation(); openColorPopover(e.currentTarget); };
+      $('btn-pop-close').onclick = () => colorPop.classList.remove('open');
+      document.addEventListener('pointerdown', (e) => {
+        if (colorPop.classList.contains('open') && !colorPop.contains(e.target) && !e.target.closest('.color-trigger')) {
+          colorPop.classList.remove('open');
+        }
+      });
+      $('pop-color-pick').oninput = (e) => syncColorUi(e.target.value);
+      $('pop-hex-inp').onchange = (e) => {
+        if (/^#[0-9a-fA-F]{6}$/.test(e.target.value.trim())) syncColorUi(e.target.value.trim());
+      };
+      $('btn-pop-save-color').onclick = () => addCustomColor($('pop-color-pick').value);
+      $('pop-width').oninput = (e) => syncWidthUi(e.target.value);
+      $('pop-opacity').oninput = (e) => syncOpacityUi(e.target.value);
+      $('pop-eraser').oninput = (e) => syncEraserUi(e.target.value);
+
+      /* Language / Dock / Theme / Mode */
+      const applyLangRefresh = () => {
+        InksheetI18n.applyDom(document);
+        if (mode === 'pdf' && lastPdfStats) {
+          $('status-left').textContent = t('status_pdf', { name: lastPdfStats.fileName, pages: lastPdfStats.pageCount, ink: lastPdfStats.inkCount });
+          $('mem-pill').textContent = t('mem_pill', { active: lastPdfStats.activeCanvases, max: lastPdfStats.maxCanvases });
+        } else if (mode === 'image' && imgEditor.baseCanvas.width) {
+          const info = imgEditor.getInfo();
+          $('status-left').textContent = t('status_img', { name: info.fileName, w: info.width, h: info.height, ink: info.inkCount });
+        } else {
+          $('status-left').textContent = t('status_ready');
+          $('mem-pill').textContent = t('mem_pill', { active: 0, max: pdfStudio.maxLive });
+        }
+        if (!pdfStudio.pages.length) pdfStudio.renderLayout();
+      };
+      const setLang = (lang) => {
+        InksheetI18n.setLang(lang);
+        applyLangRefresh();
+      };
+      $('btn-lang').onclick = () => setLang(InksheetI18n.getLang() === 'zh' ? 'en' : 'zh');
+      $('btn-dock').onclick = () => setDock(document.documentElement.getAttribute('data-dock') === 'left' ? 'top' : 'left');
+      $('btn-keys').onclick = () => $('modal-keys').classList.add('open');
+
       function setMode(m) {
         mode = m;
         document.querySelectorAll('#mode-switch button').forEach((b) => b.classList.toggle('active', b.dataset.mode === m));
@@ -661,7 +1081,6 @@
       }
       document.querySelectorAll('#mode-switch button').forEach((b) => { b.onclick = () => setMode(b.dataset.mode); });
 
-      /* Theme */
       $('btn-theme').onclick = () => {
         const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
         document.documentElement.setAttribute('data-theme', next);
@@ -675,7 +1094,7 @@
         $('img-wrap').style.display = 'inline-block';
         await imgEditor.loadFile(file);
         syncAdjSliders();
-        toast(`已打开 ${file.name || '粘贴图片'}`);
+        toast(t('t_opened', { name: file.name || 'image' }));
       }
 
       /* Open / Export */
@@ -684,7 +1103,7 @@
         const f = e.target.files?.[0]; e.target.value = '';
         if (!f) return;
         await pdfStudio.loadBytes(new Uint8Array(await f.arrayBuffer()), f.name);
-        toast(`已打开 ${f.name}`);
+        toast(t('t_opened', { name: f.name }));
       };
       $('inp-img-open').onchange = async (e) => {
         const f = e.target.files?.[0]; e.target.value = '';
@@ -693,18 +1112,18 @@
       };
       $('btn-export-main').onclick = async () => {
         if (mode === 'pdf') {
-          if (!pdfStudio.pages.length) { toast('请先导入 PDF'); return; }
+          if (!pdfStudio.pages.length) { toast(t('t_need_pdf')); return; }
           const blob = await pdfStudio.exportAnnotatedPdf();
           dlBlob(blob, pdfStudio.fileName.replace(/\.pdf$/i, '') + '-inked.pdf');
-          toast(`已导出矢量标注 PDF (${fmtB(blob.size)})`);
+          toast(t('t_exported_pdf', { size: fmtB(blob.size) }));
         } else {
-          if (!imgEditor.baseCanvas.width) { toast('请先导入图片'); return; }
+          if (!imgEditor.baseCanvas.width) { toast(t('t_need_img')); return; }
           const fmt = $('img-exp-fmt').value;
           const q = Number($('img-exp-q').value || 0.88);
           const blob = await imgEditor.exportBlob(fmt, q);
-          const ext = fmt.split('/')[1] || 'webp';
-          dlBlob(blob, imgEditor.fileName.replace(/\.[^.]+$/, '') + `-edited.${ext}`);
-          toast(`已导出 ${ext.toUpperCase()} (${fmtB(blob.size)} · 无 EXIF)`);
+          const ext = (fmt.split('/')[1] || 'webp').toUpperCase();
+          dlBlob(blob, imgEditor.fileName.replace(/\.[^.]+$/, '') + `-edited.${ext.toLowerCase()}`);
+          toast(t('t_exported_img', { ext, size: fmtB(blob.size) }));
         }
       };
 
@@ -712,35 +1131,37 @@
       function setPdfTool(toolName) {
         toolState.tool = toolName;
         document.querySelectorAll('#pdf-toolbar [data-tool]').forEach((x) => x.classList.toggle('active', x.dataset.tool === toolName));
+        $('pdf-eraser-size').classList.toggle('highlight', toolName === 'eraser-stroke' || toolName === 'eraser-partial');
         pdfStudio.syncInteractiveTool();
+        pdfStudio._redrawLiveInk();
+      }
+      function setImgTool(toolName) {
+        $('btn-img-mode-ink').click();
+        imgTool = toolName;
+        document.querySelectorAll('#img-toolbar [data-img-tool]').forEach((x) => x.classList.toggle('active', x.dataset.imgTool === toolName));
+        $('img-eraser-size').classList.toggle('highlight', toolName === 'eraser-partial');
+        imgEditor.inkCtrl.redraw();
       }
 
       /* PDF Toolbar */
       const mobileMq = window.matchMedia('(max-width: 680px)');
-      const syncThumbRail = (e) => {
-        if (e.matches) $('thumb-rail').classList.add('collapsed');
-      };
+      const syncThumbRail = (e) => { if (e.matches) $('thumb-rail').classList.add('collapsed'); };
       syncThumbRail(mobileMq);
       if (mobileMq.addEventListener) mobileMq.addEventListener('change', syncThumbRail);
       $('btn-toggle-thumbs').onclick = () => $('thumb-rail').classList.toggle('collapsed');
       $('page-jump').onchange = () => pdfStudio.jumpToPage($('page-jump').value);
       $('page-jump').onkeydown = (e) => { if (e.key === 'Enter') { pdfStudio.jumpToPage($('page-jump').value); $('page-jump').blur(); } };
-      document.querySelectorAll('#pdf-toolbar [data-tool]').forEach((b) => {
-        b.onclick = () => setPdfTool(b.dataset.tool);
-      });
-      document.querySelectorAll('#pdf-toolbar .swatch, #img-toolbar .img-swatch').forEach((s) => {
-        s.onclick = () => syncColorUi(s.dataset.color);
-      });
-      $('ink-color-pick').oninput = (e) => syncColorUi(e.target.value);
-      $('img-color-pick').oninput = (e) => syncColorUi(e.target.value);
+      document.querySelectorAll('#pdf-toolbar [data-tool]').forEach((b) => { b.onclick = () => setPdfTool(b.dataset.tool); });
+      document.querySelectorAll('#pdf-toolbar .swatch, #img-toolbar .img-swatch').forEach((s) => { s.onclick = () => syncColorUi(s.dataset.color); });
       $('ink-width').onchange = (e) => syncWidthUi(e.target.value);
       $('img-width').onchange = (e) => syncWidthUi(e.target.value);
+      $('pdf-eraser-size').onchange = (e) => syncEraserUi(e.target.value);
+      $('img-eraser-size').onchange = (e) => syncEraserUi(e.target.value);
+      $('btn-pdf-palm').onclick = () => setPalmReject(!toolState.palmReject);
+      $('btn-img-palm').onclick = () => setPalmReject(!toolState.palmReject);
       $('btn-pdf-undo').onclick = () => pdfStudio.undo();
       $('btn-pdf-redo').onclick = () => pdfStudio.redo();
-      $('btn-pdf-clear-ink').onclick = () => {
-        if (pdfStudio.clearPageAnnotations()) toast('已清空当前页墨迹');
-        else toast('当前页无墨迹');
-      };
+      $('btn-pdf-clear-ink').onclick = () => toast(t(pdfStudio.clearPageAnnotations() ? 't_cleared' : 't_no_ink'));
       $('btn-zoom-out').onclick = () => pdfStudio.setZoom(pdfStudio.zoom - 0.15);
       $('btn-zoom-in').onclick = () => pdfStudio.setZoom(pdfStudio.zoom + 0.15);
       $('btn-zoom-fit').onclick = () => pdfStudio.fitWidth();
@@ -758,20 +1179,20 @@
         if (!fs.length) return;
         const arr = await Promise.all(fs.map(async (f) => new Uint8Array(await f.arrayBuffer())));
         const res = await pdfStudio.mergePdfBytes(arr);
-        toast(`已合并为 ${res.pageCount} 页`);
+        toast(t('t_merged', { n: res.pageCount }));
       };
       $('btn-pdf-split').onclick = () => $('modal-split').classList.add('open');
       $('btn-do-split-range').onclick = async () => {
         try {
           const r = await pdfStudio.splitRangeToPdf($('split-range').value);
           dlBlob(r.blob, `split-${r.pageCount}p.pdf`);
-          toast(`已提取 ${r.pageCount} 页`);
+          toast(t('t_extracted', { n: r.pageCount }));
         } catch (err) { toast(err.message); }
       };
       $('btn-do-split-all').onclick = async () => {
         const z = await pdfStudio.splitAllToZip();
         dlBlob(z, 'pdf-pages.zip');
-        toast('已逐页拆分为 ZIP');
+        toast(t('t_zip_done'));
       };
       $('btn-pdf-compress').onclick = () => $('modal-compress').classList.add('open');
       $('btn-do-compress').onclick = async () => {
@@ -780,26 +1201,27 @@
           ? await pdfStudio.compressPdf('lossless')
           : await pdfStudio.compressPdf('raster', preset === 'small' ? { scale: 0.95, quality: 0.48 } : { scale: 1.2, quality: 0.68 });
         const saved = r.origSize ? Math.round((1 - r.newSize / r.origSize) * 100) : 0;
-        $('comp-report').textContent = `${fmtB(r.origSize)} → ${fmtB(r.newSize)} (${saved >= 0 ? '节省 ' + saved + '%' : '增加 ' + (-saved) + '%'})`;
+        const delta = saved >= 0 ? `-${saved}%` : `+${-saved}%`;
+        $('comp-report').textContent = t('t_saved_pct', { a: fmtB(r.origSize), b: fmtB(r.newSize), d: delta });
         dlBlob(r.blob, 'compressed.pdf');
       };
       $('btn-pdf-stamp').onclick = () => $('modal-stamp').classList.add('open');
       $('stamp-opacity').oninput = (e) => { $('stamp-op-val').textContent = Math.round(Number(e.target.value) * 100) + '%'; };
       $('btn-do-stamp-export').onclick = async () => {
-        if (!pdfStudio.pages.length) { toast('请先导入 PDF'); return; }
+        if (!pdfStudio.pages.length) { toast(t('t_need_pdf')); return; }
         const blob = await pdfStudio.exportAnnotatedPdf({
           watermarkText: $('stamp-watermark').value,
           watermarkOpacity: Number($('stamp-opacity').value || 0.18),
           addPageNumbers: $('stamp-page-nums').checked
         });
         dlBlob(blob, pdfStudio.fileName.replace(/\.pdf$/i, '') + '-stamped.pdf');
-        toast(`已导出含水印/页码 PDF (${fmtB(blob.size)})`);
+        toast(t('t_exported_pdf', { size: fmtB(blob.size) }));
       };
       $('btn-pdf-to-img').onclick = async () => {
         if (!pdfStudio.pages.length) return;
         const z = await pdfStudio.pdfToImagesZip('image/png', 1.6);
         dlBlob(z, 'pdf-images.zip');
-        toast('已导出全部页面 PNG ZIP');
+        toast(t('t_zip_done'));
       };
       $('btn-imgs-to-pdf').onclick = () => $('inp-imgs-pdf').click();
       $('inp-imgs-pdf').onchange = async (e) => {
@@ -807,7 +1229,7 @@
         if (!fs.length) return;
         const blob = await InksheetPdfStudio.imagesToPdf(fs, { a4: true });
         await pdfStudio.loadBytes(new Uint8Array(await blob.arrayBuffer()), 'images.pdf');
-        toast(`已将 ${fs.length} 张图片生成 PDF`);
+        toast(t('t_imgs_pdf', { n: fs.length }));
       };
 
       /* Image Studio Controls */
@@ -828,14 +1250,14 @@
       $('btn-crop-apply').onclick = () => {
         imgEditor.applyCrop(Number($('crop-px-w').value || 0), Number($('crop-px-h').value || 0));
         $('btn-img-mode-ink').click();
-        toast('已应用裁切');
+        toast(t('t_crop_done'));
       };
       $('btn-px-resize').onclick = () => {
         const w = Number($('crop-px-w').value || 0);
         const h = Number($('crop-px-h').value || 0);
-        if (!w || !h) { toast('请输入目标宽高像素'); return; }
+        if (!w || !h) { toast(t('t_need_wh')); return; }
         imgEditor.applyPixelResize(w, h);
-        toast(`已缩放为 ${w}×${h} px`);
+        toast(t('t_resized', { w, h }));
       };
       $('btn-img-rotl').onclick = () => imgEditor.transform('rotL');
       $('btn-img-rotr').onclick = () => imgEditor.transform('rotR');
@@ -851,7 +1273,7 @@
         $('adj-grayscale').value = a.grayscale; $('adj-g-val').textContent = a.grayscale + '%';
       }
       $('btn-img-adjust').onclick = () => {
-        if (!imgEditor.baseCanvas.width) { toast('请先导入图片'); return; }
+        if (!imgEditor.baseCanvas.width) { toast(t('t_need_img')); return; }
         syncAdjSliders();
         $('modal-adjust').classList.add('open');
       };
@@ -864,34 +1286,25 @@
       });
       $('btn-adj-reset').onclick = () => { imgEditor.resetAdjustments(); syncAdjSliders(); };
       $('btn-adj-apply').onclick = () => {
-        if (imgEditor.applyAdjustments()) toast('已应用色彩调节');
+        if (imgEditor.applyAdjustments()) toast(t('t_adj_done'));
         $('modal-adjust').classList.remove('open');
       };
 
-      document.querySelectorAll('#img-toolbar [data-img-tool]').forEach((b) => {
-        b.onclick = () => {
-          $('btn-img-mode-ink').click();
-          imgTool = b.dataset.imgTool;
-          document.querySelectorAll('#img-toolbar [data-img-tool]').forEach((x) => x.classList.toggle('active', x === b));
-        };
-      });
+      document.querySelectorAll('#img-toolbar [data-img-tool]').forEach((b) => { b.onclick = () => setImgTool(b.dataset.imgTool); });
       $('btn-img-undo').onclick = () => imgEditor.undo();
       $('btn-img-redo').onclick = () => imgEditor.redo();
-      $('btn-img-clear-ink').onclick = () => {
-        if (imgEditor.clearAnnotations()) toast('已清空图片涂鸦');
-        else toast('无涂鸦可清空');
-      };
+      $('btn-img-clear-ink').onclick = () => toast(t(imgEditor.clearAnnotations() ? 't_cleared' : 't_no_ink'));
       $('btn-img-copy').onclick = async () => {
         try {
           await imgEditor.copyToClipboard();
-          toast('已复制 PNG 图片到剪贴板');
-        } catch (err) { toast(err.message); }
+          toast(t('t_copied'));
+        } catch (err) { toast(t('t_no_clip')); }
       };
       $('btn-img-to-pdf').onclick = async () => {
         if (!imgEditor.baseCanvas.width) return;
         const pdf = await imgEditor.exportSinglePagePdf();
         dlBlob(pdf, imgEditor.fileName.replace(/\.[^.]+$/, '') + '.pdf');
-        toast('已转为单页 PDF');
+        toast(t('t_exported_pdf', { size: fmtB(pdf.size) }));
       };
 
       /* Global Drag & Drop */
@@ -900,14 +1313,9 @@
       const isFileDrag = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
       document.addEventListener('dragenter', (e) => {
         if (!isFileDrag(e)) return;
-        e.preventDefault();
-        dragDepth++;
-        dropOverlay.classList.add('show');
+        e.preventDefault(); dragDepth++; dropOverlay.classList.add('show');
       });
-      document.addEventListener('dragover', (e) => {
-        if (!isFileDrag(e)) return;
-        e.preventDefault();
-      });
+      document.addEventListener('dragover', (e) => { if (isFileDrag(e)) e.preventDefault(); });
       document.addEventListener('dragleave', (e) => {
         if (!isFileDrag(e)) return;
         dragDepth = Math.max(0, dragDepth - 1);
@@ -915,9 +1323,7 @@
       });
       document.addEventListener('drop', async (e) => {
         if (!isFileDrag(e)) return;
-        e.preventDefault();
-        dragDepth = 0;
-        dropOverlay.classList.remove('show');
+        e.preventDefault(); dragDepth = 0; dropOverlay.classList.remove('show');
         const files = Array.from(e.dataTransfer.files || []);
         if (!files.length) return;
         const pdfs = files.filter((f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
@@ -928,9 +1334,9 @@
           if (pdfs.length > 1) {
             const extras = await Promise.all(pdfs.slice(1).map(async (f) => new Uint8Array(await f.arrayBuffer())));
             await pdfStudio.mergePdfBytes(extras);
-            toast(`已合并导入 ${pdfs.length} 份 PDF`);
+            toast(t('t_merged', { n: pdfStudio.pages.length }));
           } else {
-            toast(`已打开 ${pdfs[0].name}`);
+            toast(t('t_opened', { name: pdfs[0].name }));
           }
         } else if (imgs.length === 1) {
           await openImageFile(imgs[0]);
@@ -938,7 +1344,7 @@
           setMode('pdf');
           const blob = await InksheetPdfStudio.imagesToPdf(imgs, { a4: true });
           await pdfStudio.loadBytes(new Uint8Array(await blob.arrayBuffer()), 'images.pdf');
-          toast(`已将 ${imgs.length} 张图片生成 PDF`);
+          toast(t('t_imgs_pdf', { n: imgs.length }));
         }
       });
 
@@ -950,19 +1356,28 @@
         const imgItem = items.find((it) => it.type && it.type.startsWith('image/'));
         if (!imgItem) return;
         const file = imgItem.getAsFile();
-        if (file) {
-          e.preventDefault();
-          await openImageFile(file);
-        }
+        if (file) { e.preventDefault(); await openImageFile(file); }
       });
 
       /* Modal Close & Keyboard Shortcuts */
       document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => $(b.dataset.close).classList.remove('open'); });
-      const KEY_TOOLS = { v: 'pan', p: 'pen', h: 'highlighter', e: 'eraser-partial', t: 'text', l: 'line', a: 'arrow', r: 'rect', o: 'ellipse' };
+      const PDF_KEY_TOOLS = { v: 'pan', p: 'pen', h: 'highlighter', l: 'line', a: 'arrow', r: 'rect', o: 'ellipse', t: 'text', e: 'eraser-partial', x: 'eraser-stroke' };
+      const IMG_KEY_TOOLS = { p: 'pen', m: 'mosaic', a: 'arrow', r: 'rect', o: 'ellipse', t: 'text', e: 'eraser-partial' };
+
       document.addEventListener('keydown', (e) => {
         const tag = (e.target?.tagName || '').toUpperCase();
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
         const k = e.key.toLowerCase();
+
+        if (e.key === 'Escape') {
+          colorPop.classList.remove('open');
+          document.querySelectorAll('.modal-bg.open').forEach((m) => m.classList.remove('open'));
+          return;
+        }
+        if (e.key === '?') {
+          $('modal-keys').classList.toggle('open');
+          return;
+        }
         if ((e.ctrlKey || e.metaKey) && k === 'z') {
           e.preventDefault();
           if (e.shiftKey) (mode === 'pdf' ? pdfStudio.redo() : imgEditor.redo());
@@ -975,13 +1390,62 @@
           return;
         }
         if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+        // Delete last stroke / Clear page ink
+        if (e.key === 'Backspace' || e.key === 'Delete') {
+          e.preventDefault();
+          if (e.shiftKey) {
+            const ok = mode === 'pdf' ? pdfStudio.clearPageAnnotations() : imgEditor.clearAnnotations();
+            toast(t(ok ? 't_cleared' : 't_no_ink'));
+          } else {
+            const ok = mode === 'pdf' ? pdfStudio.deleteLastAnnotation() : imgEditor.deleteLastAnnotation();
+            toast(t(ok ? 't_deleted_last' : 't_no_ink'));
+          }
+          return;
+        }
+
+        // Adjust brush width or eraser radius via [ / ]
+        if (e.key === '[' || e.key === ']') {
+          const dir = e.key === ']' ? 1 : -1;
+          const curTool = mode === 'pdf' ? toolState.tool : imgTool;
+          if (curTool === 'eraser-stroke' || curTool === 'eraser-partial') {
+            syncEraserUi(toolState.eraserRadius + dir * 0.004);
+            toast(t('t_eraser_r', { v: (toolState.eraserRadius * 100).toFixed(1) + '%' }));
+          } else {
+            syncWidthUi(toolState.width + dir * 0.001);
+            toast(t('t_brush_w', { v: (toolState.width * 1000).toFixed(1) }));
+          }
+          return;
+        }
+
+        // Quick preset colors 1-9
+        if (/^[1-9]$/.test(e.key)) {
+          const idx = Number(e.key) - 1;
+          if (PRESET_COLORS[idx]) syncColorUi(PRESET_COLORS[idx]);
+          return;
+        }
+
         if (mode === 'pdf') {
-          if (KEY_TOOLS[k]) { setPdfTool(KEY_TOOLS[k]); }
-          else if (k === '+' || k === '=') { pdfStudio.setZoom(pdfStudio.zoom + 0.15); }
-          else if (k === '-') { pdfStudio.setZoom(pdfStudio.zoom - 0.15); }
-          else if (k === '0') { pdfStudio.fitWidth(); }
+          if (PDF_KEY_TOOLS[k]) setPdfTool(PDF_KEY_TOOLS[k]);
+          else if (k === '+' || k === '=') pdfStudio.setZoom(pdfStudio.zoom + 0.15);
+          else if (k === '-') pdfStudio.setZoom(pdfStudio.zoom - 0.15);
+          else if (k === '0') pdfStudio.fitWidth();
+          else if (e.key === 'PageDown') pdfStudio.jumpToPage(pdfStudio.activePageIdx + 2);
+          else if (e.key === 'PageUp') pdfStudio.jumpToPage(pdfStudio.activePageIdx);
+        } else {
+          if (IMG_KEY_TOOLS[k]) setImgTool(IMG_KEY_TOOLS[k]);
+          else if (k === 'c') (imgEditor.cropActive ? $('btn-img-mode-ink') : $('btn-img-mode-crop')).click();
         }
       });
+
+      /* Initial State Hydration */
+      setDock(document.documentElement.getAttribute('data-dock') || 'top');
+      syncColorUi(toolState.color);
+      syncWidthUi(toolState.width);
+      syncOpacityUi(toolState.opacity);
+      syncEraserUi(toolState.eraserRadius);
+      syncPalmUi();
+      applyLangRefresh();
 
       /* Register Service Worker for offline PWA */
       if ('serviceWorker' in navigator) {
@@ -994,13 +1458,26 @@
       window.inksheetDebug = {
         setMode,
         setPdfTool,
+        setImgTool,
+        setLang,
+        setDock,
+        setPalmReject,
+        setEraserRadius: syncEraserUi,
+        setColor: syncColorUi,
+        addCustomColor,
+        removeCustomColor,
+        openColorPopover: () => openColorPopover($('btn-pdf-color-pop')),
+        toolState,
         pdfStudio,
         imgEditor,
         InksheetInk,
         InksheetPdfStudio,
+        InksheetI18n,
         showImgWrap: () => { $('img-empty').style.display = 'none'; $('img-wrap').style.display = 'inline-block'; },
         getStats: () => ({
           mode,
+          lang: InksheetI18n.getLang(),
+          dock: document.documentElement.getAttribute('data-dock'),
           pageCount: pdfStudio.pages.length,
           activePage: pdfStudio.activePageIdx + 1,
           activeCanvases: pdfStudio._activeCanvasCount(),

@@ -167,8 +167,9 @@
     syncInteractiveTool() {
       const ts = this.getToolState();
       const interactive = !ts || ts.tool !== 'pan';
+      const palmReject = !!(ts && ts.palmReject);
       for (const info of this.liveSlots.values()) {
-        if (info.inkCtrl && info.inkCtrl.setInteractive) info.inkCtrl.setInteractive(interactive);
+        if (info.inkCtrl && info.inkCtrl.setInteractive) info.inkCtrl.setInteractive(interactive, palmReject);
       }
     }
 
@@ -312,7 +313,8 @@
       this.viewportEl.innerHTML = '';
 
       if (!this.pages.length) {
-        this.viewportEl.innerHTML = '<div class="pdf-empty">点击右上角「导入」选择 PDF（或直接拖入），支持矢量涂鸦、行内中文文字、双模式橡皮、页面重排/复制/旋转/删除、合并拆分压缩及水印导出。<br />采用有界 LRU 画布池，彻底杜绝大 PDF 内存泄露。</div>';
+        const t = (k, f) => (global.InksheetI18n ? global.InksheetI18n.t(k) : f);
+        this.viewportEl.innerHTML = `<div class="pdf-empty"><strong style="color:var(--ink);font-size:14px;">${t('pdf_empty_title', '拖入或点击「导入」打开 PDF')}</strong><br /><span style="font-size:12px;">${t('pdf_empty_sub', '本地零上传 · 有界 LRU 画布池')}</span></div>`;
         return;
       }
 
@@ -572,7 +574,10 @@
       this.renderLayout(); this.renderThumbs(); this._emitStats();
     }
     deletePage(idx) {
-      if (this.pages.length <= 1) { this.onToast('至少保留 1 页'); return; }
+      if (this.pages.length <= 1) {
+        this.onToast((global.InksheetI18n && global.InksheetI18n.t('t_min_page')) || '至少保留 1 页');
+        return;
+      }
       this.pages.splice(idx, 1);
       this.activePageIdx = Math.min(this.activePageIdx, this.pages.length - 1);
       this.renderLayout(); this.renderThumbs(); this._emitStats();
@@ -589,6 +594,16 @@
       if (!p || !p.annotations || !p.annotations.length) return false;
       this._pushUndo();
       p.annotations = [];
+      this._redrawLiveInk();
+      this.renderThumbs();
+      this._emitStats();
+      return true;
+    }
+    deleteLastAnnotation(idx = this.activePageIdx) {
+      const p = this.pages[idx];
+      if (!p || !p.annotations || !p.annotations.length) return false;
+      this._pushUndo();
+      p.annotations = p.annotations.slice(0, -1);
       this._redrawLiveInk();
       this.renderThumbs();
       this._emitStats();
@@ -798,7 +813,7 @@
     async splitRangeToPdf(rangeStr) {
       const { PDFDocument } = global.PDFLib;
       const nums = parsePageRange(rangeStr, this.pages.length);
-      if (!nums.length) throw new Error('页码范围无效');
+      if (!nums.length) throw new Error((global.InksheetI18n && global.InksheetI18n.t('t_bad_range')) || '页码范围无效');
       const fullBytes = new Uint8Array(await (await this.exportAnnotatedPdf()).arrayBuffer());
       const full = await PDFDocument.load(fullBytes);
       const out = await PDFDocument.create();

@@ -145,6 +145,25 @@
       return true;
     }
 
+    deleteLastAnnotation() {
+      if (!this.annotations.length) return false;
+      this._pushInkUndo();
+      this.annotations = this.annotations.slice(0, -1);
+      this.inkCtrl.redraw();
+      this.onChange(this.getInfo());
+      return true;
+    }
+
+    syncInteractiveTool() {
+      const ts = this.getToolState();
+      const palmReject = !!(ts && ts.palmReject);
+      if (this.inkCtrl && this.inkCtrl.setInteractive) {
+        this.inkCtrl.setInteractive(!this.cropActive, palmReject);
+      } else {
+        this.inkCanvas.style.pointerEvents = this.cropActive ? 'none' : 'auto';
+      }
+    }
+
     _isDefaultAdjust() {
       return this.adjust.brightness === 100
         && this.adjust.contrast === 100
@@ -246,8 +265,7 @@
     setCropMode(active) {
       this.cropActive = !!active;
       this.cropOverlay.style.display = active && this.baseCanvas.width ? 'block' : 'none';
-      if (this.inkCtrl && this.inkCtrl.setInteractive) this.inkCtrl.setInteractive(!active);
-      else this.inkCanvas.style.pointerEvents = active ? 'none' : 'auto';
+      this.syncInteractiveTool();
       if (active) this._syncCropOverlay();
     }
 

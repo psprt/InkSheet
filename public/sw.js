@@ -1,7 +1,8 @@
-const CACHE = 'inksheet-shell-v2';
+const CACHE = 'inksheet-shell-v3';
 const SHELL = [
   './',
   './index.html',
+  './inksheet-i18n.js',
   './inksheet-zip.js',
   './inksheet-ink.js',
   './inksheet-pdf.js',
