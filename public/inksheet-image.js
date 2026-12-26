@@ -160,11 +160,11 @@
 
     syncInteractiveTool() {
       const ts = this.getToolState();
-      const palmReject = !!(ts && ts.palmReject);
+      const interactive = !this.cropActive && (!ts || ts.tool !== 'pan');
       if (this.inkCtrl && this.inkCtrl.setInteractive) {
-        this.inkCtrl.setInteractive(!this.cropActive, palmReject);
+        this.inkCtrl.setInteractive(interactive);
       } else {
-        this.inkCanvas.style.pointerEvents = this.cropActive ? 'none' : 'auto';
+        this.inkCanvas.style.pointerEvents = interactive ? 'auto' : 'none';
       }
     }
 

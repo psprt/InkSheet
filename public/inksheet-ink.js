@@ -433,6 +433,10 @@
     }, { capture: true, passive: true });
   }
 
+  const cancelActiveTouch = () => {
+    for (const cancelFn of activeInkCancelers) cancelFn();
+  };
+
   /**
    * Bind an interactive ink canvas to an annotation array getter/setter.
    */
@@ -484,13 +488,12 @@
       });
     };
 
-    const setInteractive = (enabled, palmReject = false) => {
+    const setInteractive = (enabled) => {
       canvas.style.pointerEvents = enabled ? 'auto' : 'none';
       if (!enabled) {
-        canvas.style.touchAction = 'pan-x pan-y pinch-zoom';
+        // Explicit pan-x pan-y (NO pinch-zoom) so our Touch pinch handler owns 2-finger zoom
+        canvas.style.touchAction = 'pan-x pan-y';
         if (hoverPt) { hoverPt = null; redraw(); }
-      } else if (palmReject) {
-        canvas.style.touchAction = 'pan-x pan-y pinch-zoom';
       } else {
         canvas.style.touchAction = 'none';
       }
@@ -508,7 +511,7 @@
     canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
     canvas.addEventListener('touchstart', (ev) => {
       const ts = getState();
-      if (!ts || ts.tool === 'pan' || ts.tool === 'crop' || ts.palmReject) return;
+      if (!ts || ts.tool === 'pan' || ts.tool === 'crop') return;
       if (ev.touches && ev.touches.length === 1) ev.preventDefault();
     }, { passive: false });
 
@@ -555,10 +558,10 @@
 
       if (!isPenEraser && ev.pointerType === 'mouse' && ev.button && ev.button !== 0) return;
 
-      // Palm rejection, edge-swipe guard & multi-touch pinch guard
+      // Edge-swipe guard & multi-touch pinch guard
       if (ev.pointerType === 'touch') {
         if (ev.clientX <= 24 || ev.clientX >= window.innerWidth - 24) return;
-        if (ts.palmReject || isPalmTouch(ev)) return;
+        if (isPalmTouch(ev)) return;
         pruneStaleTouches();
         if (globalActiveTouches.size >= 2) {
           abortActiveTouch();
@@ -738,7 +741,7 @@
     return { redraw, setInteractive, destroy: () => activeInkCancelers.delete(abortActiveTouch) };
   }
 
-  const api = { uid, hitTestAnnotation, splitStrokeByEraser, drawAnnotations, openInlineTextEditor, attachInkLayer };
+  const api = { uid, hitTestAnnotation, splitStrokeByEraser, drawAnnotations, openInlineTextEditor, attachInkLayer, cancelActiveTouch };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.InksheetInk = api;
 })(typeof window !== 'undefined' ? window : globalThis);

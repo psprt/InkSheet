@@ -186,9 +186,8 @@
     syncInteractiveTool() {
       const ts = this.getToolState();
       const interactive = !ts || ts.tool !== 'pan';
-      const palmReject = !!(ts && ts.palmReject);
       for (const info of this.liveSlots.values()) {
-        if (info.inkCtrl && info.inkCtrl.setInteractive) info.inkCtrl.setInteractive(interactive, palmReject);
+        if (info.inkCtrl && info.inkCtrl.setInteractive) info.inkCtrl.setInteractive(interactive);
       }
     }
 
@@ -334,7 +333,7 @@
         ? saved.sourceBytes.slice()
         : new Uint8Array(saved.sourceBytes);
       this.fileName = saved.fileName || 'document.pdf';
-      this.zoom = Math.max(0.4, Math.min(3.0, Number(saved.zoom) || 1.15));
+      this.zoom = Math.max(0.25, Math.min(4.0, Number(saved.zoom) || 1.15));
       const loadingTask = lib.getDocument({ data: this.sourceBytes.slice() });
       this.pdfDoc = await loadingTask.promise;
       this.pages = saved.pages.map((p) => ({
@@ -360,7 +359,7 @@
     setZoom(nextZoom) {
       const vp = this.viewportEl;
       const prevRatio = vp && vp.scrollHeight > 0 ? vp.scrollTop / vp.scrollHeight : 0;
-      this.zoom = Math.max(0.4, Math.min(3.0, Number(nextZoom) || 1));
+      this.zoom = Math.max(0.25, Math.min(4.0, Number(nextZoom) || 1));
       this.renderLayout();
       if (vp && prevRatio > 0) {
         vp.scrollTop = Math.round(prevRatio * vp.scrollHeight);
@@ -399,6 +398,12 @@
         return;
       }
 
+      const inner = document.createElement('div');
+      inner.className = 'pdf-pages-inner';
+      inner.id = 'pdf-pages-inner';
+      this.pagesInnerEl = inner;
+      this.viewportEl.appendChild(inner);
+
       this.observer = new IntersectionObserver((entries) => {
         for (const e of entries) {
           const pageId = e.target.dataset.pageId;
@@ -436,7 +441,7 @@
         slot.appendChild(pdfCanvas);
         slot.appendChild(inkCanvas);
         slot.appendChild(badge);
-        this.viewportEl.appendChild(slot);
+        inner.appendChild(slot);
 
         const inkCtrl = InksheetInk.attachInkLayer(inkCanvas, {
           getToolState: () => this.getToolState(),
@@ -593,6 +598,13 @@
 
     renderThumbs() {
       if (!this.thumbsEl) return;
+      if (!this._thumbTouchGuardBound) {
+        this._thumbTouchGuardBound = true;
+        this._thumbDragActive = false;
+        this.thumbsEl.addEventListener('touchmove', (ev) => {
+          if (this._thumbDragActive) ev.preventDefault();
+        }, { passive: false });
+      }
       const t = (k, f) => (global.InksheetI18n ? global.InksheetI18n.t(k) : f);
       this.thumbsEl.innerHTML = '';
       this.pages.forEach((p, idx) => {
@@ -615,13 +627,89 @@
             <button type="button" data-a="del" title="${t('thumb_del', '删除')}">✕</button>
           </div>`;
 
-        // Pointer-Events drag-and-drop reorder (mouse, trackpad, pen, AND touch long-press)
+        // Pointer-Events drag-and-drop reorder (mouse, trackpad, pen, AND touch 160ms long-press + edge auto-scroll)
         let pressTimer = 0;
         let dragState = null;
+        let autoScrollRaf = 0;
         const clearDropMarks = () => {
           this.thumbsEl.querySelectorAll('.thumb-item').forEach((el) => {
             el.classList.remove('drop-before', 'drop-after', 'dragging');
           });
+        };
+        const updateInsertion = (clientY) => {
+          const items = Array.from(this.thumbsEl.querySelectorAll('.thumb-item'));
+          let insertIdx = items.length;
+          clearDropMarks();
+          card.classList.add('dragging');
+          for (let i = 0; i < items.length; i++) {
+            const ir = items[i].getBoundingClientRect();
+            if (clientY < ir.top + ir.height * 0.5) {
+              insertIdx = i;
+              items[i].classList.add('drop-before');
+              break;
+            }
+          }
+          if (insertIdx === items.length && items.length) {
+            items[items.length - 1].classList.add('drop-after');
+          }
+          if (dragState) dragState.targetIdx = insertIdx;
+        };
+        const stepAutoScroll = () => {
+          if (!dragState || !dragState.active) { autoScrollRaf = 0; return; }
+          const railRect = this.thumbsEl.getBoundingClientRect();
+          const edge = 56;
+          const y = dragState.lastY;
+          let delta = 0;
+          if (y < railRect.top + edge) {
+            const ratio = Math.max(0.2, Math.min(1, (railRect.top + edge - y) / edge));
+            delta = -Math.round(3 + ratio * 9);
+          } else if (y > railRect.bottom - edge) {
+            const ratio = Math.max(0.2, Math.min(1, (y - (railRect.bottom - edge)) / edge));
+            delta = Math.round(3 + ratio * 9);
+          }
+          if (delta !== 0) {
+            this.thumbsEl.scrollTop += delta;
+            updateInsertion(y);
+          }
+          autoScrollRaf = requestAnimationFrame(stepAutoScroll);
+        };
+        const onWinMove = (ev) => {
+          if (!dragState || ev.pointerId !== dragState.pointerId) return;
+          dragState.lastY = ev.clientY;
+          const dist = Math.hypot(ev.clientX - dragState.startX, ev.clientY - dragState.startY);
+          if (!dragState.active) {
+            if (ev.pointerType === 'touch') {
+              if (dist > 10 && pressTimer) { clearTimeout(pressTimer); pressTimer = 0; cleanupListeners(); dragState = null; }
+            } else if (dist > 6) {
+              beginDrag(ev);
+            }
+            return;
+          }
+          ev.preventDefault();
+          dragState.ghost.style.top = `${ev.clientY - dragState.offsetY}px`;
+          updateInsertion(ev.clientY);
+        };
+        const cleanupListeners = () => {
+          window.removeEventListener('pointermove', onWinMove);
+          window.removeEventListener('pointerup', finishDrag);
+          window.removeEventListener('pointercancel', finishDrag);
+          if (autoScrollRaf) { cancelAnimationFrame(autoScrollRaf); autoScrollRaf = 0; }
+        };
+        const finishDrag = (ev) => {
+          if (pressTimer) { clearTimeout(pressTimer); pressTimer = 0; }
+          if (!dragState || (ev && ev.pointerId !== dragState.pointerId)) return;
+          const st = dragState;
+          dragState = null;
+          this._thumbDragActive = false;
+          cleanupListeners();
+          if (st.active) {
+            st.ghost.remove();
+            clearDropMarks();
+            const toIdx = st.targetIdx > st.fromIdx ? st.targetIdx - 1 : st.targetIdx;
+            if (toIdx !== st.fromIdx) {
+              this.movePageTo(st.fromIdx, toIdx);
+            }
+          }
         };
         const beginDrag = (ev) => {
           const r = card.getBoundingClientRect();
@@ -632,84 +720,37 @@
           ghost.style.top = `${r.top}px`;
           document.body.appendChild(ghost);
           card.classList.add('dragging');
+          this._thumbDragActive = true;
+          try { if (navigator.vibrate) navigator.vibrate(12); } catch (_) {}
           dragState = {
             pointerId: ev.pointerId,
             fromIdx: idx,
             targetIdx: idx,
             startX: ev.clientX,
             startY: ev.clientY,
+            lastY: ev.clientY,
             offsetY: ev.clientY - r.top,
             ghost,
             active: true
           };
-          try { card.setPointerCapture(ev.pointerId); } catch (_) {}
+          updateInsertion(ev.clientY);
+          autoScrollRaf = requestAnimationFrame(stepAutoScroll);
         };
         card.addEventListener('pointerdown', (ev) => {
-          if (ev.target.closest('button') || ev.button !== 0) return;
+          if (ev.target.closest('button')) return;
+          if (ev.pointerType === 'mouse' && ev.button !== 0) return;
           if (this.pages.length < 2) return;
+          dragState = { pointerId: ev.pointerId, fromIdx: idx, targetIdx: idx, startX: ev.clientX, startY: ev.clientY, lastY: ev.clientY, active: false };
+          window.addEventListener('pointermove', onWinMove, { passive: false });
+          window.addEventListener('pointerup', finishDrag);
+          window.addEventListener('pointercancel', finishDrag);
           if (ev.pointerType === 'touch') {
-            const sx = ev.clientX, sy = ev.clientY;
-            dragState = { pointerId: ev.pointerId, fromIdx: idx, startX: sx, startY: sy, active: false };
             pressTimer = setTimeout(() => {
               pressTimer = 0;
               if (dragState && !dragState.active) beginDrag(ev);
-            }, 200);
-          } else {
-            dragState = { pointerId: ev.pointerId, fromIdx: idx, startX: ev.clientX, startY: ev.clientY, active: false };
+            }, 160);
           }
         });
-        card.addEventListener('pointermove', (ev) => {
-          if (!dragState || ev.pointerId !== dragState.pointerId) return;
-          const dist = Math.hypot(ev.clientX - dragState.startX, ev.clientY - dragState.startY);
-          if (!dragState.active) {
-            if (ev.pointerType === 'touch') {
-              if (dist > 8 && pressTimer) { clearTimeout(pressTimer); pressTimer = 0; dragState = null; }
-            } else if (dist > 6) {
-              beginDrag(ev);
-            }
-            return;
-          }
-          ev.preventDefault();
-          dragState.ghost.style.top = `${ev.clientY - dragState.offsetY}px`;
-          const railRect = this.thumbsEl.getBoundingClientRect();
-          if (ev.clientY < railRect.top + 36) this.thumbsEl.scrollTop -= 10;
-          else if (ev.clientY > railRect.bottom - 36) this.thumbsEl.scrollTop += 10;
-
-          const items = Array.from(this.thumbsEl.querySelectorAll('.thumb-item'));
-          let insertIdx = items.length;
-          clearDropMarks();
-          card.classList.add('dragging');
-          for (let i = 0; i < items.length; i++) {
-            const ir = items[i].getBoundingClientRect();
-            const mid = ir.top + ir.height * 0.5;
-            if (ev.clientY < mid) {
-              insertIdx = i;
-              items[i].classList.add('drop-before');
-              break;
-            }
-          }
-          if (insertIdx === items.length && items.length) {
-            items[items.length - 1].classList.add('drop-after');
-          }
-          dragState.targetIdx = insertIdx;
-        });
-        const finishDrag = (ev) => {
-          if (pressTimer) { clearTimeout(pressTimer); pressTimer = 0; }
-          if (!dragState || (ev && ev.pointerId !== dragState.pointerId)) return;
-          const st = dragState;
-          dragState = null;
-          if (st.active) {
-            st.ghost.remove();
-            clearDropMarks();
-            const toIdx = st.targetIdx > st.fromIdx ? st.targetIdx - 1 : st.targetIdx;
-            if (toIdx !== st.fromIdx) {
-              this.movePageTo(st.fromIdx, toIdx);
-              return;
-            }
-          }
-        };
-        card.addEventListener('pointerup', finishDrag);
-        card.addEventListener('pointercancel', finishDrag);
 
         card.onclick = (e) => {
           if (e.target.closest('button')) return;

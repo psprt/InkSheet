@@ -350,8 +350,15 @@
     .pdf-viewport {
       flex: 1; min-width: 0; overflow: auto;
       background: var(--stage-bg); padding: 18px;
-      display: flex; flex-direction: column; align-items: center; gap: 16px;
+      touch-action: pan-x pan-y; overscroll-behavior: contain;
     }
+    .pdf-pages-inner {
+      display: flex; flex-direction: column; align-items: center; gap: 16px;
+      width: max-content; min-width: 100%; margin: 0 auto;
+      transform-origin: 0 0; will-change: transform;
+    }
+    .img-stage { touch-action: pan-x pan-y; overscroll-behavior: contain; }
+    .img-wrap { transform-origin: 0 0; will-change: transform; }
     .pdf-page-slot {
       position: relative; flex-shrink: 0;
       background: #FFFFFF;
@@ -499,13 +506,23 @@
     .slider-row .slider-head { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; }
     .slider-row input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
     .chk-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; cursor: pointer; }
-    .keys-group { display: flex; flex-direction: column; gap: 5px; }
-    .keys-sec { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-top: 4px; }
-    .key-row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+    .keys-modal { max-width: 680px; max-height: 86dvh; overflow-y: auto; }
+    .keys-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .keys-card {
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: 12px; padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .keys-sec { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 3px; }
+    .key-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+    .key-row:last-child { border-bottom: none; }
     .key-row kbd {
       font-family: var(--mono); font-size: 10.5px; font-weight: 600;
-      padding: 2px 6px; border-radius: 5px;
-      background: var(--surface); border: 1px solid var(--line-strong); color: var(--ink);
+      padding: 2px 6px; border-radius: 5px; white-space: nowrap;
+      background: var(--card); border: 1px solid var(--line-strong); color: var(--ink);
+    }
+    @media (max-width: 620px) {
+      .keys-grid { grid-template-columns: 1fr; }
     }
     .toast {
       position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%) translateY(12px);
@@ -636,7 +653,7 @@
       <div class="tb-sep only-img"></div>
 
       <!-- Shared Drawing & Ink Tools -->
-      <button type="button" class="btn only-pdf" data-tool="pan" data-i18n="tool_pan" title="V">抓手</button>
+      <button type="button" class="btn" data-tool="pan" data-i18n="tool_pan" title="V">抓手</button>
       <button type="button" class="btn active" data-tool="pen" data-i18n="tool_pen" title="P">钢笔</button>
       <button type="button" class="btn only-pdf" data-tool="highlighter" data-i18n="tool_highlighter" title="H">荧光笔</button>
       <button type="button" class="btn only-img" data-tool="mosaic" data-i18n="tool_mosaic" title="M">马赛克</button>
@@ -647,7 +664,6 @@
       <button type="button" class="btn" data-tool="text" data-i18n="tool_text" title="T">文字</button>
       <button type="button" class="btn" data-tool="eraser-stroke" data-i18n="tool_eraser_stroke" title="X">笔画橡皮</button>
       <button type="button" class="btn" data-tool="eraser-partial" data-i18n="tool_eraser_partial" title="E">局部橡皮</button>
-      <button type="button" class="btn" id="btn-palm" data-i18n="palm" data-i18n-title="palm_title">防误触</button>
       <div class="tb-sep"></div>
 
       <!-- Shared Colors, Brush Width & Eraser Radius -->
@@ -908,40 +924,49 @@
     </div>
   </div>
 
-  <!-- Shortcuts Modal -->
+  <!-- Shortcuts Modal (Modular 2-Column Layout) -->
   <div class="modal-bg" id="modal-keys">
-    <div class="modal">
+    <div class="modal keys-modal">
       <strong style="font-size:14px;" data-i18n="keys_modal_title">快捷键</strong>
-      <div class="keys-group">
-        <div class="keys-sec" data-i18n="keys_global">通用</div>
-        <div class="key-row"><span data-i18n="key_open">导入文件</span><kbd id="kbd-open">Ctrl + O</kbd></div>
-        <div class="key-row"><span data-i18n="key_export">导出文档</span><kbd id="kbd-export">Ctrl + S</kbd></div>
-        <div class="key-row"><span data-i18n="key_paste">粘贴图片 / PDF / 页面</span><kbd id="kbd-paste">Ctrl + V</kbd></div>
-        <div class="key-row"><span data-i18n="key_undo">撤销 / 重做</span><span><kbd id="kbd-undo">Ctrl + Z</kbd> / <kbd id="kbd-redo">Ctrl + Y</kbd></span></div>
-        <div class="key-row"><span data-i18n="key_del_last">删除最后一笔</span><span id="kbd-del-wrap"><kbd>Backspace</kbd> / <kbd>Del</kbd></span></div>
-        <div class="key-row"><span data-i18n="key_clear">清空当前页墨迹</span><kbd id="kbd-clear">Shift + Del</kbd></div>
-        <div class="key-row"><span data-i18n="key_space_pan">按住抓手拖动</span><kbd>Space</kbd></div>
-        <div class="key-row"><span data-i18n="key_fs">禅模式</span><kbd>F</kbd></div>
-        <div class="key-row"><span data-i18n="key_bracket">增减笔刷 / 橡皮尺寸</span><span><kbd>[</kbd> / <kbd>]</kbd></span></div>
-        <div class="key-row"><span data-i18n="key_colors">快速切换 1–9 色</span><kbd>1–9</kbd></div>
-        <div class="keys-sec" data-i18n="keys_pdf">PDF 工具与页面</div>
-        <div class="key-row"><span data-i18n="tool_pan">抓手</span><kbd>V</kbd></div>
-        <div class="key-row"><span data-i18n="tool_pen">钢笔</span><kbd>P</kbd></div>
-        <div class="key-row"><span data-i18n="tool_highlighter">荧光笔</span><kbd>H</kbd></div>
-        <div class="key-row"><span data-i18n="tool_eraser_partial">局部橡皮</span><span><kbd>E</kbd> / <kbd>X</kbd></span></div>
-        <div class="key-row"><span data-i18n="key_page_cc">复制 / 剪切当前页</span><span><kbd id="kbd-pcopy">Ctrl + C</kbd> / <kbd id="kbd-pcut">Ctrl + X</kbd></span></div>
-        <div class="key-row"><span data-i18n="key_page_dup">原地复制页面</span><kbd id="kbd-pdup">Ctrl + D</kbd></div>
-        <div class="key-row"><span data-i18n="key_page_rot">旋转当前页 90°</span><kbd id="kbd-prot">Alt + R</kbd></div>
-        <div class="key-row"><span data-i18n="key_toggle_pages">展开 / 隐藏页面栏</span><kbd>B</kbd></div>
-        <div class="key-row"><span data-i18n="key_zoom">缩放 / 适应</span><span><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></span></div>
-        <div class="key-row"><span data-i18n="key_nav">上下翻页</span><span><kbd>←</kbd> / <kbd>→</kbd></span></div>
-        <div class="keys-sec" data-i18n="keys_img">图片工具</div>
-        <div class="key-row"><span data-i18n="tool_mosaic">马赛克</span><kbd>M</kbd></div>
-        <div class="key-row"><span data-i18n="key_crop">切换裁切模式</span><kbd>C</kbd></div>
-        <div class="keys-sec" data-i18n="keys_gestures">触控与手写笔</div>
-        <div class="key-row"><span data-i18n="key_touch_pinch">双指捏合缩放 / 平移画布</span><kbd>Pinch</kbd></div>
-        <div class="key-row"><span data-i18n="key_pen_eraser">手写笔橡皮键 → 临时橡皮</span><kbd>Pen Tail</kbd></div>
-        <div class="key-row"><span data-i18n="key_pen_right">手写笔右键 → 拖动平移 / 单击调色</span><kbd>Barrel</kbd></div>
+      <div class="keys-grid">
+        <div class="keys-card">
+          <div class="keys-sec" data-i18n="keys_global">通用</div>
+          <div class="key-row"><span data-i18n="key_open">导入文件</span><kbd id="kbd-open">Ctrl + O</kbd></div>
+          <div class="key-row"><span data-i18n="key_export">导出文档</span><kbd id="kbd-export">Ctrl + S</kbd></div>
+          <div class="key-row"><span data-i18n="key_paste">粘贴图片 / PDF / 页面</span><kbd id="kbd-paste">Ctrl + V</kbd></div>
+          <div class="key-row"><span data-i18n="key_undo">撤销 / 重做</span><span><kbd id="kbd-undo">Ctrl + Z</kbd> / <kbd id="kbd-redo">Ctrl + Y</kbd></span></div>
+          <div class="key-row"><span data-i18n="key_del_last">删除最后一笔</span><span id="kbd-del-wrap"><kbd>Backspace</kbd> / <kbd>Del</kbd></span></div>
+          <div class="key-row"><span data-i18n="key_clear">清空当前页墨迹</span><kbd id="kbd-clear">Shift + Del</kbd></div>
+          <div class="key-row"><span data-i18n="key_space_pan">按住抓手拖动</span><kbd>Space</kbd></div>
+          <div class="key-row"><span data-i18n="key_fs">禅模式</span><kbd>F</kbd></div>
+          <div class="key-row"><span data-i18n="key_bracket">增减笔刷 / 橡皮尺寸</span><span><kbd>[</kbd> / <kbd>]</kbd></span></div>
+          <div class="key-row"><span data-i18n="key_colors">快速切换 1–9 色</span><kbd>1–9</kbd></div>
+        </div>
+        <div class="keys-card">
+          <div class="keys-sec" data-i18n="keys_pdf">PDF 工具与页面</div>
+          <div class="key-row"><span data-i18n="tool_pan">抓手</span><kbd>V</kbd></div>
+          <div class="key-row"><span data-i18n="tool_pen">钢笔</span><kbd>P</kbd></div>
+          <div class="key-row"><span data-i18n="tool_highlighter">荧光笔</span><kbd>H</kbd></div>
+          <div class="key-row"><span data-i18n="tool_eraser_partial">局部橡皮</span><span><kbd>E</kbd> / <kbd>X</kbd></span></div>
+          <div class="key-row"><span data-i18n="key_page_cc">复制 / 剪切当前页</span><span><kbd id="kbd-pcopy">Ctrl + C</kbd> / <kbd id="kbd-pcut">Ctrl + X</kbd></span></div>
+          <div class="key-row"><span data-i18n="key_page_dup">原地复制页面</span><kbd id="kbd-pdup">Ctrl + D</kbd></div>
+          <div class="key-row"><span data-i18n="key_page_rot">旋转当前页 90°</span><kbd id="kbd-prot">Alt + R</kbd></div>
+          <div class="key-row"><span data-i18n="key_toggle_pages">展开 / 隐藏页面栏</span><kbd>B</kbd></div>
+          <div class="key-row"><span data-i18n="key_zoom">缩放 / 适应</span><span><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></span></div>
+          <div class="key-row"><span data-i18n="key_nav">上下翻页</span><span><kbd>←</kbd> / <kbd>→</kbd></span></div>
+        </div>
+        <div class="keys-card">
+          <div class="keys-sec" data-i18n="keys_img">图片工具</div>
+          <div class="key-row"><span data-i18n="tool_pan">抓手</span><kbd>V</kbd></div>
+          <div class="key-row"><span data-i18n="tool_mosaic">马赛克</span><kbd>M</kbd></div>
+          <div class="key-row"><span data-i18n="key_crop">切换裁切模式</span><kbd>C</kbd></div>
+        </div>
+        <div class="keys-card">
+          <div class="keys-sec" data-i18n="keys_gestures">触控与手写笔</div>
+          <div class="key-row"><span data-i18n="key_touch_pinch">双指捏合缩放 / 平移画布</span><kbd>Pinch</kbd></div>
+          <div class="key-row"><span data-i18n="key_pen_eraser">手写笔橡皮键 → 临时橡皮</span><kbd>Pen Tail</kbd></div>
+          <div class="key-row"><span data-i18n="key_pen_right">手写笔右键 → 拖动平移 / 单击调色</span><kbd>Barrel</kbd></div>
+        </div>
       </div>
       <button type="button" class="btn" data-close="modal-keys" data-i18n="close">关闭</button>
     </div>
@@ -978,16 +1003,13 @@
       } catch (_) {}
 
       let mode = 'empty'; // 'empty' | 'pdf' | 'image'
-      let savedPalm = false;
-      try { savedPalm = localStorage.getItem('inksheet_palm_reject') === '1'; } catch (_) {}
 
       const toolState = {
         tool: 'pen',
         color: '#0284C7',
         width: 0.004,
         opacity: 1,
-        eraserRadius: 0.022,
-        palmReject: savedPalm
+        eraserRadius: 0.022
       };
 
       let toastTimer = 0;
@@ -1040,6 +1062,7 @@
 
       /* Core Studio Instances */
       let lastPdfStats = null;
+      let isPinchZooming = false;
       const pdfStudio = new InksheetPdfStudio({
         viewportEl: $('pdf-viewport'),
         thumbsEl: $('thumb-rail'),
@@ -1049,7 +1072,7 @@
         onPenContextMenu: openColorPopoverAt,
         onStats: (s) => {
           lastPdfStats = s;
-          if (mode === 'pdf') $('zoom-lbl').textContent = Math.round(s.zoom * 100) + '%';
+          if (mode === 'pdf' && !isPinchZooming) $('zoom-lbl').textContent = Math.round(s.zoom * 100) + '%';
           $('page-total').textContent = `/ ${s.pageCount}`;
           if (document.activeElement !== $('page-jump')) $('page-jump').value = String(s.activePage || 1);
           $('page-jump').max = String(Math.max(1, s.pageCount));
@@ -1070,7 +1093,7 @@
         onChange: (info) => {
           if (mode === 'image') {
             $('status-left').textContent = t('status_img', { name: info.fileName, w: info.width, h: info.height, ink: info.inkCount });
-            $('zoom-lbl').textContent = Math.round((info.zoom || 1) * 100) + '%';
+            if (!isPinchZooming) $('zoom-lbl').textContent = Math.round((info.zoom || 1) * 100) + '%';
           }
           scheduleSave();
         },
@@ -1100,14 +1123,14 @@
             if (toolState.tool === 'mosaic') setTool('pen');
             if (lastPdfStats) {
               $('status-left').textContent = t('status_pdf', { name: lastPdfStats.fileName, pages: lastPdfStats.pageCount, ink: lastPdfStats.inkCount });
-              $('zoom-lbl').textContent = Math.round(lastPdfStats.zoom * 100) + '%';
+              if (!isPinchZooming) $('zoom-lbl').textContent = Math.round(lastPdfStats.zoom * 100) + '%';
             }
           } else {
-            if (toolState.tool === 'pan' || toolState.tool === 'highlighter') setTool('pen');
+            if (toolState.tool === 'highlighter') setTool('pen');
             if (imgEditor.baseCanvas.width) {
               const info = imgEditor.getInfo();
               $('status-left').textContent = t('status_img', { name: info.fileName, w: info.width, h: info.height, ink: info.inkCount });
-              $('zoom-lbl').textContent = Math.round((info.zoom || 1) * 100) + '%';
+              if (!isPinchZooming) $('zoom-lbl').textContent = Math.round((info.zoom || 1) * 100) + '%';
             }
           }
         }
@@ -1315,17 +1338,6 @@
         });
         pdfStudio._redrawLiveInk();
         imgEditor.inkCtrl.redraw();
-      };
-      const syncPalmUi = () => {
-        $('btn-palm').classList.toggle('active', !!toolState.palmReject);
-        pdfStudio.syncInteractiveTool();
-        imgEditor.syncInteractiveTool();
-      };
-      const setPalmReject = (on) => {
-        toolState.palmReject = !!on;
-        try { localStorage.setItem('inksheet_palm_reject', on ? '1' : '0'); } catch (_) {}
-        syncPalmUi();
-        toast(t(on ? 't_palm_on' : 't_palm_off'));
       };
       const setDock = (side) => {
         const next = side === 'left' ? 'left' : 'top';
@@ -1544,7 +1556,6 @@
       $('page-jump').onkeydown = (e) => { if (e.key === 'Enter') { pdfStudio.jumpToPage($('page-jump').value); $('page-jump').blur(); } };
       document.querySelectorAll('#main-toolbar [data-tool]').forEach((b) => { b.onclick = () => setTool(b.dataset.tool); });
       document.querySelectorAll('#main-toolbar .swatch').forEach((s) => { s.onclick = () => syncColorUi(s.dataset.color); });
-      $('btn-palm').onclick = () => setPalmReject(!toolState.palmReject);
       $('btn-undo').onclick = () => { if (mode === 'image') imgEditor.undo(); else pdfStudio.undo(); scheduleSave(); };
       $('btn-redo').onclick = () => { if (mode === 'image') imgEditor.redo(); else pdfStudio.redo(); scheduleSave(); };
       $('btn-clear-ink').onclick = () => {
@@ -1561,82 +1572,102 @@
         if (mode === 'image') imgEditor.setZoom(1);
         else { pdfStudio.fitWidth(); scheduleSave(); }
       };
-      $('pdf-viewport').addEventListener('wheel', (e) => {
-        if (e.ctrlKey || e.metaKey) {
+      // Global capture-phase wheel zoom priority so browser Ctrl+wheel zoom never fights InkSheet
+      document.addEventListener('wheel', (e) => {
+        if ((e.ctrlKey || e.metaKey) && mode !== 'empty') {
           e.preventDefault();
-          pdfStudio.setZoom(pdfStudio.zoom + (e.deltaY < 0 ? 0.12 : -0.12));
-          scheduleSave();
+          if (mode === 'image') imgEditor.setZoom(imgEditor.zoom + (e.deltaY < 0 ? 0.12 : -0.12));
+          else { pdfStudio.setZoom(pdfStudio.zoom + (e.deltaY < 0 ? 0.12 : -0.12)); scheduleSave(); }
         }
-      }, { passive: false });
-      $('img-stage').addEventListener('wheel', (e) => {
-        if (e.ctrlKey || e.metaKey) {
-          e.preventDefault();
-          imgEditor.setZoom(imgEditor.zoom + (e.deltaY < 0 ? 0.12 : -0.12));
-        }
-      }, { passive: false });
+      }, { passive: false, capture: true });
 
-      /* Two-Finger Touch Pinch-Zoom & Pan Controller (live zoom % updates mid-pinch!) */
-      function bindPinchZoom(container, getZoom, setZoom, getPreviewEl, minZ = 0.4, maxZ = 3.0) {
-        const touches = new Map();
+      /* Authoritative All-Page Two-Finger Touch Pinch-Zoom (beats browser zoom on ChromeOS/Win/iPadOS/Android) */
+      function bindPinchZoom(container, getZoom, setZoom, getPreviewEl, minZ = 0.25, maxZ = 4.0) {
         let pinch = null;
-        container.addEventListener('pointerdown', (e) => {
-          if (e.pointerType !== 'touch') return;
-          touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-          if (touches.size === 2) {
-            const [a, b] = Array.from(touches.values());
-            pinch = {
-              startDist: Math.max(12, Math.hypot(b.x - a.x, b.y - a.y)),
-              startZoom: getZoom(),
-              prevMx: (a.x + b.x) * 0.5,
-              prevMy: (a.y + b.y) * 0.5,
-              ratio: 1,
-              el: getPreviewEl()
-            };
+        const blockGesture = (e) => e.preventDefault();
+        container.addEventListener('gesturestart', blockGesture, { passive: false });
+        container.addEventListener('gesturechange', blockGesture, { passive: false });
+        container.addEventListener('gestureend', blockGesture, { passive: false });
+
+        const beginPinch = (touches) => {
+          isPinchZooming = true;
+          if (window.InksheetInk && InksheetInk.cancelActiveTouch) InksheetInk.cancelActiveTouch();
+          const a = touches[0], b = touches[1];
+          const el = getPreviewEl();
+          const mx = (a.clientX + b.clientX) * 0.5;
+          const my = (a.clientY + b.clientY) * 0.5;
+          let ox = 0, oy = 0;
+          if (el) {
+            const r = el.getBoundingClientRect();
+            ox = Math.max(0, mx - r.left);
+            oy = Math.max(0, my - r.top);
+            el.style.transformOrigin = `${ox.toFixed(1)}px ${oy.toFixed(1)}px`;
           }
-        }, { capture: true, passive: true });
-        container.addEventListener('pointermove', (e) => {
-          if (e.pointerType !== 'touch' || !touches.has(e.pointerId)) return;
-          touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-          if (pinch && touches.size === 2) {
+          const startZoom = getZoom();
+          pinch = {
+            startDist: Math.max(12, Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY)),
+            startZoom,
+            startMx: mx,
+            startMy: my,
+            liveZoom: startZoom,
+            ratio: 1,
+            el
+          };
+        };
+
+        container.addEventListener('touchstart', (e) => {
+          if (e.touches && e.touches.length >= 2) {
             e.preventDefault();
-            const [a, b] = Array.from(touches.values());
-            const dist = Math.max(12, Math.hypot(b.x - a.x, b.y - a.y));
-            const mx = (a.x + b.x) * 0.5;
-            const my = (a.y + b.y) * 0.5;
-            container.scrollLeft -= (mx - pinch.prevMx);
-            container.scrollTop -= (my - pinch.prevMy);
-            pinch.prevMx = mx;
-            pinch.prevMy = my;
-            pinch.ratio = Math.max(0.35, Math.min(3.5, dist / pinch.startDist));
-            const liveZoom = Math.max(minZ, Math.min(maxZ, pinch.startZoom * pinch.ratio));
-            $('zoom-lbl').textContent = Math.round(liveZoom * 100) + '%';
-            if (pinch.el) {
-              pinch.el.style.transformOrigin = 'center top';
-              pinch.el.style.transform = `scale(${pinch.ratio.toFixed(3)})`;
-            }
+            e.stopPropagation();
+            beginPinch(e.touches);
           }
         }, { capture: true, passive: false });
-        const endTouch = (e) => {
-          if (e.pointerType !== 'touch') return;
-          touches.delete(e.pointerId);
-          if (pinch && touches.size < 2) {
-            const p = pinch;
-            pinch = null;
-            if (p.el) { p.el.style.transform = ''; p.el.style.transformOrigin = ''; }
-            if (Math.abs(p.ratio - 1) > 0.04) {
-              setZoom(p.startZoom * p.ratio);
-            } else {
-              $('zoom-lbl').textContent = Math.round(getZoom() * 100) + '%';
-            }
+
+        container.addEventListener('touchmove', (e) => {
+          if (!e.touches || e.touches.length < 2) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (!pinch) beginPinch(e.touches);
+          const a = e.touches[0], b = e.touches[1];
+          const dist = Math.max(12, Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY));
+          const mx = (a.clientX + b.clientX) * 0.5;
+          const my = (a.clientY + b.clientY) * 0.5;
+          const rawRatio = dist / pinch.startDist;
+          const minR = minZ / Math.max(0.01, pinch.startZoom);
+          const maxR = maxZ / Math.max(0.01, pinch.startZoom);
+          pinch.ratio = Math.max(minR, Math.min(maxR, rawRatio));
+          pinch.liveZoom = Math.max(minZ, Math.min(maxZ, pinch.startZoom * pinch.ratio));
+          const dx = mx - pinch.startMx;
+          const dy = my - pinch.startMy;
+          if (pinch.el) {
+            pinch.el.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${pinch.ratio.toFixed(4)})`;
+          }
+          $('zoom-lbl').textContent = Math.round(pinch.liveZoom * 100) + '%';
+        }, { capture: true, passive: false });
+
+        const endPinch = (e) => {
+          if (!pinch) return;
+          if (e.touches && e.touches.length >= 2) {
+            beginPinch(e.touches);
+            return;
+          }
+          const p = pinch;
+          pinch = null;
+          isPinchZooming = false;
+          if (p.el) {
+            p.el.style.transform = '';
+            p.el.style.transformOrigin = '';
+          }
+          if (Math.abs(p.liveZoom - p.startZoom) > 0.005) {
+            setZoom(p.liveZoom);
+          } else {
+            $('zoom-lbl').textContent = Math.round(getZoom() * 100) + '%';
           }
         };
-        container.addEventListener('pointerup', endTouch, { capture: true, passive: true });
-        container.addEventListener('pointercancel', endTouch, { capture: true, passive: true });
+        container.addEventListener('touchend', endPinch, { capture: true, passive: true });
+        container.addEventListener('touchcancel', endPinch, { capture: true, passive: true });
       }
-      bindPinchZoom($('pdf-viewport'), () => pdfStudio.zoom, (z) => { pdfStudio.setZoom(z); scheduleSave(); }, () => {
-        const p = pdfStudio.pages[pdfStudio.activePageIdx];
-        return p ? $('pdf-viewport').querySelector(`[data-page-id="${p.id}"]`) : null;
-      }, 0.4, 3.0);
+      bindPinchZoom($('pdf-viewport'), () => pdfStudio.zoom, (z) => { pdfStudio.setZoom(z); scheduleSave(); }, () => pdfStudio.pagesInnerEl || $('pdf-pages-inner'), 0.25, 4.0);
       bindPinchZoom($('img-stage'), () => imgEditor.zoom, (z) => imgEditor.setZoom(z), () => $('img-wrap'), 0.25, 4.0);
 
       /* Spacebar Hold-to-Pan */
@@ -1846,7 +1877,7 @@
       /* Modal Close & Platform-Adaptive Keyboard Shortcuts */
       document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => $(b.dataset.close).classList.remove('open'); });
       const PDF_KEY_TOOLS = { v: 'pan', p: 'pen', h: 'highlighter', l: 'line', a: 'arrow', r: 'rect', o: 'ellipse', t: 'text', e: 'eraser-partial', x: 'eraser-stroke' };
-      const IMG_KEY_TOOLS = { p: 'pen', m: 'mosaic', l: 'line', a: 'arrow', r: 'rect', o: 'ellipse', t: 'text', e: 'eraser-partial', x: 'eraser-stroke' };
+      const IMG_KEY_TOOLS = { v: 'pan', p: 'pen', m: 'mosaic', l: 'line', a: 'arrow', r: 'rect', o: 'ellipse', t: 'text', e: 'eraser-partial', x: 'eraser-stroke' };
 
       document.addEventListener('keyup', (e) => {
         if (e.code === 'Space' && spacePanActive) {
@@ -1973,7 +2004,6 @@
       syncWidthUi(toolState.width);
       syncOpacityUi(toolState.opacity);
       syncEraserUi(toolState.eraserRadius);
-      syncPalmUi();
       setMode('empty');
       applyLangRefresh();
 
@@ -2008,7 +2038,6 @@
         setImgTool: setTool,
         setLang,
         setDock,
-        setPalmReject,
         toggleFullscreen,
         isFullscreen: () => document.documentElement.classList.contains('zen-mode'),
         setEraserRadius: syncEraserUi,
