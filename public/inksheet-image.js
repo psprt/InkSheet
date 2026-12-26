@@ -24,6 +24,8 @@
       this.getToolState = opts.getToolState;
       this.onChange = opts.onChange || (() => {});
       this.onCropChange = opts.onCropChange || (() => {});
+      this.onPenContextMenu = opts.onPenContextMenu || null;
+      this.zoom = 1;
 
       this.baseCtx = this.baseCanvas.getContext('2d');
       this.annotations = [];
@@ -42,6 +44,8 @@
         getAnnotations: () => this.annotations,
         setAnnotations: (next) => { this.annotations = next; },
         getSourceCanvas: () => this.baseCanvas,
+        getScrollContainer: () => this.baseCanvas.closest('.img-stage'),
+        onPenContextMenu: (x, y) => { if (this.onPenContextMenu) this.onPenContextMenu(x, y); },
         onBeforeMutate: () => this._pushInkUndo(),
         onCommit: () => this.onChange(this.getInfo())
       });
@@ -215,8 +219,87 @@
         width: this.baseCanvas.width,
         height: this.baseCanvas.height,
         inkCount: this.annotations.length,
-        fileName: this.fileName
+        fileName: this.fileName,
+        zoom: this.zoom
       };
+    }
+
+    setZoom(nextZoom) {
+      this.zoom = Math.max(0.25, Math.min(4.0, Number(nextZoom) || 1));
+      if (!this.baseCanvas.width) return;
+      if (Math.abs(this.zoom - 1) < 0.01) {
+        this.baseCanvas.style.width = '';
+        this.baseCanvas.style.height = '';
+        this.baseCanvas.style.maxWidth = '';
+        this.baseCanvas.style.maxHeight = '';
+      } else {
+        const w = Math.max(64, Math.round(this.baseCanvas.width * this.zoom));
+        const h = Math.max(64, Math.round(this.baseCanvas.height * this.zoom));
+        this.baseCanvas.style.maxWidth = 'none';
+        this.baseCanvas.style.maxHeight = 'none';
+        this.baseCanvas.style.width = `${w}px`;
+        this.baseCanvas.style.height = `${h}px`;
+      }
+      this._syncCropOverlay();
+      this.onChange(this.getInfo());
+    }
+
+    createBlankImage(w = 1600, h = 1000, fileName = 'blank.png') {
+      this._clearStack(this.undoStack);
+      this._clearStack(this.redoStack);
+      this.fileName = fileName;
+      this.baseCanvas.width = w;
+      this.baseCanvas.height = h;
+      this.inkCanvas.width = w;
+      this.inkCanvas.height = h;
+      this.baseCtx.fillStyle = '#FFFFFF';
+      this.baseCtx.fillRect(0, 0, w, h);
+      this.annotations = [];
+      this.resetAdjustments();
+      this.setZoom(1);
+      this.inkCtrl.redraw();
+      this.crop = { x: 0.08, y: 0.08, w: 0.84, h: 0.84 };
+      this._syncCropOverlay();
+      this.onChange(this.getInfo());
+    }
+
+    async exportSessionState() {
+      if (!this.baseCanvas.width || !this.baseCanvas.height) return null;
+      const baseBlob = await new Promise((res) => this.baseCanvas.toBlob(res, 'image/png'));
+      if (!baseBlob) return null;
+      return {
+        mode: 'image',
+        fileName: this.fileName,
+        adjust: { ...this.adjust },
+        annotations: JSON.parse(JSON.stringify(this.annotations || [])),
+        baseBlob
+      };
+    }
+
+    async restoreSessionState(saved) {
+      if (!saved || !saved.baseBlob) return false;
+      const url = URL.createObjectURL(saved.baseBlob);
+      try {
+        const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = url; });
+        this._clearStack(this.undoStack);
+        this._clearStack(this.redoStack);
+        this.fileName = saved.fileName || 'image.png';
+        this.baseCanvas.width = img.naturalWidth;
+        this.baseCanvas.height = img.naturalHeight;
+        this.inkCanvas.width = img.naturalWidth;
+        this.inkCanvas.height = img.naturalHeight;
+        this.baseCtx.drawImage(img, 0, 0);
+        this.annotations = Array.isArray(saved.annotations) ? saved.annotations : [];
+        this.adjust = saved.adjust ? { ...DEFAULT_ADJUST, ...saved.adjust } : { ...DEFAULT_ADJUST };
+        this.baseCanvas.style.filter = this._filterCss();
+        this.setZoom(1);
+        this.inkCtrl.redraw();
+        this._syncCropOverlay();
+        this.onChange(this.getInfo());
+        return true;
+      } finally {
+        URL.revokeObjectURL(url);
+      }
     }
 
     async loadFile(file) {

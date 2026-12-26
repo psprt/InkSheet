@@ -96,6 +96,8 @@
       this.getToolState = opts.getToolState;
       this.onStats = opts.onStats || (() => {});
       this.onToast = opts.onToast || (() => {});
+      this.onMutate = opts.onMutate || (() => {});
+      this.onPenContextMenu = opts.onPenContextMenu || null;
 
       this.pdfjsLib = null;
       this.pdfDoc = null;
@@ -103,6 +105,7 @@
       this.fileName = 'document.pdf';
       this.zoom = 1.15;
       this.maxLive = MAX_LIVE_CANVASES;
+      this.copiedPage = null;
 
       // Page model: [{ id, srcIndex (0-based or -1 blank), widthPt, heightPt, rotation, annotations: [], thumbUrl }]
       this.pages = [];
@@ -157,6 +160,7 @@
       this._redrawLiveInk();
       this.renderThumbs();
       this._emitStats();
+      this.onMutate();
     }
 
     undo() {
@@ -292,7 +296,58 @@
       this.renderThumbs();
       this._emitStats();
       this._queueThumbGeneration();
+      this.onMutate();
       return { pageCount: this.pages.length };
+    }
+
+    exportSessionState() {
+      if (!this.pages.length || !this.sourceBytes) return null;
+      return {
+        mode: 'pdf',
+        fileName: this.fileName,
+        zoom: this.zoom,
+        activePageIdx: this.activePageIdx,
+        sourceBytes: this.sourceBytes.slice(),
+        pages: this.pages.map((p) => ({
+          id: p.id,
+          srcIndex: p.srcIndex,
+          widthPt: p.widthPt,
+          heightPt: p.heightPt,
+          rotation: p.rotation || 0,
+          annotations: JSON.parse(JSON.stringify(p.annotations || []))
+        }))
+      };
+    }
+
+    async restoreSessionState(saved) {
+      if (!saved || !saved.sourceBytes || !Array.isArray(saved.pages) || !saved.pages.length) return false;
+      await this.destroyDoc();
+      const lib = await this.ensurePdfJs();
+      this.sourceBytes = saved.sourceBytes instanceof Uint8Array
+        ? saved.sourceBytes.slice()
+        : new Uint8Array(saved.sourceBytes);
+      this.fileName = saved.fileName || 'document.pdf';
+      this.zoom = Math.max(0.4, Math.min(3.0, Number(saved.zoom) || 1.15));
+      const loadingTask = lib.getDocument({ data: this.sourceBytes.slice() });
+      this.pdfDoc = await loadingTask.promise;
+      this.pages = saved.pages.map((p) => ({
+        id: p.id || InksheetInk.uid(),
+        srcIndex: typeof p.srcIndex === 'number' ? p.srcIndex : -1,
+        widthPt: Number(p.widthPt) || 595.28,
+        heightPt: Number(p.heightPt) || 841.89,
+        rotation: Number(p.rotation) || 0,
+        annotations: Array.isArray(p.annotations) ? p.annotations : [],
+        thumbUrl: null
+      }));
+      this.activePageIdx = Math.max(0, Math.min(this.pages.length - 1, Number(saved.activePageIdx) || 0));
+      this.undoStack = [];
+      this.redoStack = [];
+      this._bindScrollTracker();
+      this.renderLayout();
+      this.renderThumbs();
+      this._emitStats();
+      this._queueThumbGeneration();
+      return true;
     }
 
     setZoom(nextZoom) {
@@ -381,8 +436,10 @@
           getToolState: () => this.getToolState(),
           getAnnotations: () => p.annotations,
           setAnnotations: (next) => { p.annotations = next; },
+          getScrollContainer: () => this.viewportEl,
+          onPenContextMenu: (x, y) => { if (this.onPenContextMenu) this.onPenContextMenu(x, y); },
           onBeforeMutate: () => { this.activePageIdx = idx; this._pushUndo(); },
-          onCommit: () => { this.renderThumbs(); this._emitStats(); }
+          onCommit: () => { this.renderThumbs(); this._emitStats(); this.onMutate(); }
         });
 
         this.liveSlots.set(p.id, { slot, pdfCanvas, inkCanvas, renderTask: null, inkCtrl, rendered: false });
@@ -414,6 +471,7 @@
         try { info.renderTask.cancel(); } catch (_) {}
         info.renderTask = null;
       }
+      if (info.inkCtrl && info.inkCtrl.destroy) info.inkCtrl.destroy();
       info.pdfCanvas.width = 0;
       info.pdfCanvas.height = 0;
       info.inkCanvas.width = 0;
@@ -529,6 +587,7 @@
 
     renderThumbs() {
       if (!this.thumbsEl) return;
+      const t = (k, f) => (global.InksheetI18n ? global.InksheetI18n.t(k) : f);
       this.thumbsEl.innerHTML = '';
       this.pages.forEach((p, idx) => {
         const effW = (p.rotation % 180 === 0) ? p.widthPt : p.heightPt;
@@ -537,16 +596,115 @@
 
         const card = document.createElement('div');
         card.className = `thumb-item ${idx === this.activePageIdx ? 'active' : ''}`;
+        card.dataset.idx = String(idx);
+        card.tabIndex = 0;
         card.innerHTML = `
-          <div class="thumb-head"><span>P${idx + 1}${p.srcIndex < 0 ? ' (空)' : ''}</span><span style="font-family:var(--mono);font-size:10px;opacity:.75;">${p.annotations.length ? p.annotations.length + '✎' : (p.rotation ? p.rotation + '°' : '')}</span></div>
-          <div class="thumb-preview-wrap" data-thumb-id="${p.id}" style="aspect-ratio:${aspect.toFixed(3)};">${p.thumbUrl ? `<img src="${p.thumbUrl}" alt="P${idx + 1}" />` : ''}</div>
+          <div class="thumb-head"><span>P${idx + 1}${p.srcIndex < 0 ? ' ' + t('thumb_blank', '(空)') : ''}</span><span style="font-family:var(--mono);font-size:10px;opacity:.75;">${p.annotations.length ? p.annotations.length + '✎' : (p.rotation ? p.rotation + '°' : '')}</span></div>
+          <div class="thumb-preview-wrap" data-thumb-id="${p.id}" style="aspect-ratio:${aspect.toFixed(3)};">${p.thumbUrl ? `<img src="${p.thumbUrl}" alt="P${idx + 1}" draggable="false" />` : ''}</div>
           <div class="thumb-acts">
-            <button type="button" data-a="rot" title="旋转90°">↻</button>
-            <button type="button" data-a="dup" title="复制页面">⧉</button>
-            <button type="button" data-a="up" title="上移">↑</button>
-            <button type="button" data-a="dn" title="下移">↓</button>
-            <button type="button" data-a="del" title="删除">✕</button>
+            <button type="button" data-a="rot" title="${t('thumb_rot', '旋转 90°')}">↻</button>
+            <button type="button" data-a="dup" title="${t('thumb_dup', '复制页面')}">⧉</button>
+            <button type="button" data-a="up" title="${t('thumb_up', '上移')}">↑</button>
+            <button type="button" data-a="dn" title="${t('thumb_dn', '下移')}">↓</button>
+            <button type="button" data-a="del" title="${t('thumb_del', '删除')}">✕</button>
           </div>`;
+
+        // Pointer-Events drag-and-drop reorder (mouse, trackpad, pen, AND touch long-press)
+        let pressTimer = 0;
+        let dragState = null;
+        const clearDropMarks = () => {
+          this.thumbsEl.querySelectorAll('.thumb-item').forEach((el) => {
+            el.classList.remove('drop-before', 'drop-after', 'dragging');
+          });
+        };
+        const beginDrag = (ev) => {
+          const r = card.getBoundingClientRect();
+          const ghost = card.cloneNode(true);
+          ghost.classList.add('thumb-drag-ghost');
+          ghost.style.width = `${r.width}px`;
+          ghost.style.left = `${r.left}px`;
+          ghost.style.top = `${r.top}px`;
+          document.body.appendChild(ghost);
+          card.classList.add('dragging');
+          dragState = {
+            pointerId: ev.pointerId,
+            fromIdx: idx,
+            targetIdx: idx,
+            startX: ev.clientX,
+            startY: ev.clientY,
+            offsetY: ev.clientY - r.top,
+            ghost,
+            active: true
+          };
+          try { card.setPointerCapture(ev.pointerId); } catch (_) {}
+        };
+        card.addEventListener('pointerdown', (ev) => {
+          if (ev.target.closest('button') || ev.button !== 0) return;
+          if (this.pages.length < 2) return;
+          if (ev.pointerType === 'touch') {
+            const sx = ev.clientX, sy = ev.clientY;
+            dragState = { pointerId: ev.pointerId, fromIdx: idx, startX: sx, startY: sy, active: false };
+            pressTimer = setTimeout(() => {
+              pressTimer = 0;
+              if (dragState && !dragState.active) beginDrag(ev);
+            }, 200);
+          } else {
+            dragState = { pointerId: ev.pointerId, fromIdx: idx, startX: ev.clientX, startY: ev.clientY, active: false };
+          }
+        });
+        card.addEventListener('pointermove', (ev) => {
+          if (!dragState || ev.pointerId !== dragState.pointerId) return;
+          const dist = Math.hypot(ev.clientX - dragState.startX, ev.clientY - dragState.startY);
+          if (!dragState.active) {
+            if (ev.pointerType === 'touch') {
+              if (dist > 8 && pressTimer) { clearTimeout(pressTimer); pressTimer = 0; dragState = null; }
+            } else if (dist > 6) {
+              beginDrag(ev);
+            }
+            return;
+          }
+          ev.preventDefault();
+          dragState.ghost.style.top = `${ev.clientY - dragState.offsetY}px`;
+          const railRect = this.thumbsEl.getBoundingClientRect();
+          if (ev.clientY < railRect.top + 36) this.thumbsEl.scrollTop -= 10;
+          else if (ev.clientY > railRect.bottom - 36) this.thumbsEl.scrollTop += 10;
+
+          const items = Array.from(this.thumbsEl.querySelectorAll('.thumb-item'));
+          let insertIdx = items.length;
+          clearDropMarks();
+          card.classList.add('dragging');
+          for (let i = 0; i < items.length; i++) {
+            const ir = items[i].getBoundingClientRect();
+            const mid = ir.top + ir.height * 0.5;
+            if (ev.clientY < mid) {
+              insertIdx = i;
+              items[i].classList.add('drop-before');
+              break;
+            }
+          }
+          if (insertIdx === items.length && items.length) {
+            items[items.length - 1].classList.add('drop-after');
+          }
+          dragState.targetIdx = insertIdx;
+        });
+        const finishDrag = (ev) => {
+          if (pressTimer) { clearTimeout(pressTimer); pressTimer = 0; }
+          if (!dragState || (ev && ev.pointerId !== dragState.pointerId)) return;
+          const st = dragState;
+          dragState = null;
+          if (st.active) {
+            st.ghost.remove();
+            clearDropMarks();
+            const toIdx = st.targetIdx > st.fromIdx ? st.targetIdx - 1 : st.targetIdx;
+            if (toIdx !== st.fromIdx) {
+              this.movePageTo(st.fromIdx, toIdx);
+              return;
+            }
+          }
+        };
+        card.addEventListener('pointerup', finishDrag);
+        card.addEventListener('pointercancel', finishDrag);
+
         card.onclick = (e) => {
           if (e.target.closest('button')) return;
           this.activePageIdx = idx;
@@ -570,6 +728,7 @@
       this.pages[idx].thumbUrl = null;
       this.renderLayout(); this.renderThumbs(); this._emitStats();
       this._queueThumbGeneration();
+      this.onMutate();
     }
     duplicatePage(idx) {
       if (!this.pages[idx]) return;
@@ -587,14 +746,66 @@
       this.activePageIdx = idx + 1;
       this.renderLayout(); this.renderThumbs(); this._emitStats();
       if (!copy.thumbUrl) this._queueThumbGeneration();
+      this.onMutate();
+    }
+    copyPage(idx = this.activePageIdx) {
+      const src = this.pages[idx];
+      if (!src) return false;
+      this.copiedPage = {
+        srcIndex: src.srcIndex,
+        widthPt: src.widthPt,
+        heightPt: src.heightPt,
+        rotation: src.rotation || 0,
+        annotations: JSON.parse(JSON.stringify(src.annotations || [])),
+        thumbUrl: src.thumbUrl || null
+      };
+      return true;
+    }
+    cutPage(idx = this.activePageIdx) {
+      if (!this.pages[idx]) return false;
+      if (this.pages.length <= 1) {
+        this.onToast((global.InksheetI18n && global.InksheetI18n.t('t_min_page')) || '至少保留 1 页');
+        return false;
+      }
+      this.copyPage(idx);
+      this.deletePage(idx);
+      return true;
+    }
+    pastePage(afterIdx = this.activePageIdx) {
+      if (!this.copiedPage) return false;
+      const src = this.copiedPage;
+      const pos = Math.max(0, Math.min(this.pages.length, afterIdx + 1));
+      const copy = {
+        id: InksheetInk.uid(),
+        srcIndex: src.srcIndex,
+        widthPt: src.widthPt,
+        heightPt: src.heightPt,
+        rotation: src.rotation || 0,
+        annotations: JSON.parse(JSON.stringify(src.annotations || [])),
+        thumbUrl: src.thumbUrl || null
+      };
+      this.pages.splice(pos, 0, copy);
+      this.activePageIdx = pos;
+      this.renderLayout(); this.renderThumbs(); this._emitStats();
+      if (!copy.thumbUrl) this._queueThumbGeneration();
+      this.onMutate();
+      return true;
+    }
+    hasCopiedPage() { return !!this.copiedPage; }
+    movePageTo(fromIdx, toIdx) {
+      if (fromIdx < 0 || fromIdx >= this.pages.length) return;
+      const target = Math.max(0, Math.min(this.pages.length - 1, toIdx));
+      if (target === fromIdx) return;
+      const [item] = this.pages.splice(fromIdx, 1);
+      this.pages.splice(target, 0, item);
+      this.activePageIdx = target;
+      this.renderLayout(); this.renderThumbs(); this._emitStats();
+      this.onMutate();
     }
     movePage(idx, delta) {
       const target = idx + delta;
       if (target < 0 || target >= this.pages.length) return;
-      const [item] = this.pages.splice(idx, 1);
-      this.pages.splice(target, 0, item);
-      this.activePageIdx = target;
-      this.renderLayout(); this.renderThumbs(); this._emitStats();
+      this.movePageTo(idx, target);
     }
     deletePage(idx) {
       if (this.pages.length <= 1) {
@@ -604,6 +815,7 @@
       this.pages.splice(idx, 1);
       this.activePageIdx = Math.min(this.activePageIdx, this.pages.length - 1);
       this.renderLayout(); this.renderThumbs(); this._emitStats();
+      this.onMutate();
     }
     insertBlankPage(afterIdx = null) {
       const ref = this.pages[this.activePageIdx] || { widthPt: 595, heightPt: 842 };
@@ -611,6 +823,7 @@
       this.pages.splice(pos, 0, { id: InksheetInk.uid(), srcIndex: -1, widthPt: ref.widthPt, heightPt: ref.heightPt, rotation: 0, annotations: [], thumbUrl: null });
       this.renderLayout(); this.renderThumbs(); this._emitStats();
       this._queueThumbGeneration();
+      this.onMutate();
     }
     clearPageAnnotations(idx = this.activePageIdx) {
       const p = this.pages[idx];
@@ -620,6 +833,7 @@
       this._redrawLiveInk();
       this.renderThumbs();
       this._emitStats();
+      this.onMutate();
       return true;
     }
     deleteLastAnnotation(idx = this.activePageIdx) {
@@ -630,6 +844,7 @@
       this._redrawLiveInk();
       this.renderThumbs();
       this._emitStats();
+      this.onMutate();
       return true;
     }
 

@@ -90,9 +90,75 @@
       padding: env(safe-area-inset-top) 12px 0;
     }
     .topbar-inner {
-      height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
     }
-    .brand-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .brand-row { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .topbar-center {
+      flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 6px;
+      overflow: hidden; padding: 0 4px;
+    }
+    .status-chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      max-width: 100%; min-width: 0; height: 26px; padding: 0 9px;
+      border-radius: 999px; background: var(--surface); border: 1px solid var(--line);
+      font-family: var(--mono); font-size: 11px; color: var(--muted);
+    }
+    #status-left {
+      min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .mem-pill {
+      flex-shrink: 0; white-space: nowrap;
+      display: inline-flex; align-items: center; gap: 4px;
+      height: 22px; padding: 0 7px; border-radius: 999px;
+      background: var(--ok-soft); color: var(--ok);
+      font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    }
+    .close-doc-btn {
+      appearance: none; border: none; background: transparent; color: var(--muted);
+      width: 20px; height: 20px; border-radius: 50%; padding: 0;
+      display: none; align-items: center; justify-content: center;
+      font-size: 13px; line-height: 1; cursor: pointer; flex-shrink: 0;
+    }
+    .close-doc-btn.show { display: inline-flex; }
+    .close-doc-btn:hover { background: var(--surface-2); color: var(--ink); }
+    .icon-picker-btn {
+      height: 26px; min-width: 34px; padding: 0 7px; border-radius: 7px;
+      border: 1px solid var(--line-strong); background: var(--card); color: var(--ink);
+      display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+      cursor: pointer; flex-shrink: 0;
+    }
+    .icon-picker-btn:hover { background: var(--surface); }
+    .icon-picker-btn.highlight { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+    .size-popover {
+      position: fixed; z-index: 115;
+      background: var(--card); color: var(--ink);
+      border: 1px solid var(--line-strong); border-radius: 12px;
+      padding: 6px; display: none; align-items: center; gap: 5px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.24);
+    }
+    .size-popover.open { display: inline-flex; }
+    .size-opt {
+      width: 36px; height: 32px; border-radius: 8px;
+      border: 1.5px solid transparent; background: var(--surface); color: var(--ink);
+      display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; padding: 0;
+    }
+    .size-opt:hover { background: var(--surface-2); }
+    .size-opt.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+    .thumb-item.dragging { opacity: 0.35; }
+    .thumb-item.drop-before { box-shadow: 0 -3px 0 0 var(--accent); }
+    .thumb-item.drop-after { box-shadow: 0 3px 0 0 var(--accent); }
+    .thumb-drag-ghost {
+      position: fixed; z-index: 180; pointer-events: none;
+      opacity: 0.92; box-shadow: 0 14px 32px rgba(0, 0, 0, 0.3);
+      transform: scale(1.03);
+    }
+    .pdf-viewport, .img-stage, .pdf-page-slot, .img-wrap, .ink-layer, .img-ink, .thumb-item {
+      -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    }
+    .pdf-viewport.space-pan, .img-stage.space-pan { cursor: grab; }
+    .pdf-viewport.space-pan *, .img-stage.space-pan * { cursor: grab !important; pointer-events: none !important; }
+    .pdf-viewport.space-pan.dragging, .img-stage.space-pan.dragging { cursor: grabbing; }
     .brand {
       appearance: none; border: none; background: transparent; color: var(--ink);
       display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px; margin-left: -6px;
@@ -178,7 +244,7 @@
     @media (min-width: 681px) {
       html[data-dock="left"] .studio:not([data-doc="empty"]) { flex-direction: row; }
       html[data-dock="left"] .toolbar {
-        width: 88px;
+        width: 98px;
         flex-direction: column;
         align-items: stretch;
         overflow-y: auto;
@@ -190,7 +256,7 @@
         scrollbar-width: none;
       }
       html[data-dock="left"] .toolbar .btn {
-        width: 100%; height: 26px; padding: 0 4px; font-size: 11px;
+        width: 100%; height: 26px; padding: 0 4px; font-size: 10.5px;
         overflow: hidden; text-overflow: ellipsis;
       }
       html[data-dock="left"] .toolbar .tb-sep {
@@ -220,6 +286,7 @@
         justify-content: center; gap: 6px; padding: 2px 0;
       }
       html[data-dock="left"] .toolbar .color-trigger { width: 22px; height: 22px; }
+      html[data-dock="left"] .toolbar .icon-picker-btn { width: 100%; height: 26px; }
       html[data-dock="left"] .toolbar #zoom-lbl,
       html[data-dock="left"] .toolbar #page-total {
         font-size: 10px !important; min-width: 0 !important; text-align: center;
@@ -385,24 +452,6 @@
     .pop-add-row { display: flex; gap: 6px; align-items: center; }
     .pop-add-row input[type="color"] { width: 32px; height: 28px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 1px; background: var(--surface); cursor: pointer; flex-shrink: 0; }
 
-    /* Status / Memory Guard Bar */
-    .statusbar {
-      flex-shrink: 0; min-height: 28px; height: auto;
-      padding: 3px 12px max(3px, env(safe-area-inset-bottom));
-      background: var(--card); border-top: 1px solid var(--line);
-      display: flex; align-items: center; justify-content: space-between;
-      font-family: var(--mono); font-size: 11px; color: var(--muted); gap: 8px;
-    }
-    #status-left {
-      min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    }
-    .mem-pill {
-      flex-shrink: 0; white-space: nowrap;
-      display: inline-flex; align-items: center; gap: 5px;
-      padding: 2px 8px; border-radius: 999px;
-      background: var(--ok-soft); color: var(--ok); font-weight: 700;
-    }
-
     /* Global Drag & Drop Overlay */
     .drop-overlay {
       position: fixed; inset: 0; z-index: 150;
@@ -464,8 +513,8 @@
     html.zen-mode .topbar,
     html.zen-mode .toolbar,
     html.zen-mode .thumb-rail,
-    html.zen-mode .statusbar,
-    html.zen-mode #color-popover { display: none !important; }
+    html.zen-mode #color-popover,
+    html.zen-mode .size-popover { display: none !important; }
     html.zen-mode .studio { padding-top: env(safe-area-inset-top); }
     html.zen-mode .img-wrap canvas.base-img { max-height: calc(100dvh - 36px); }
     #zen-exit-btn {
@@ -495,14 +544,16 @@
     @media (max-width: 680px) {
       .topbar { padding: env(safe-area-inset-top) 8px 0; }
       .topbar-inner { gap: 4px; height: 46px; }
+      .brand span { display: none; }
+      .topbar-center { justify-content: flex-start; padding: 0 2px; }
+      .status-chip { height: 24px; padding: 0 6px; font-size: 10px; gap: 4px; }
+      .mem-pill { display: none; }
       .nav-right { gap: 4px; }
-      .nav-right .btn { height: 27px; padding: 0 9px; font-size: 11.5px; }
+      .nav-right .btn { height: 27px; padding: 0 8px; font-size: 11.5px; }
       .nav-right .btn.sq { width: 27px; padding: 0; }
       .nav-right .btn.mini-lang { min-width: 30px; padding: 0 6px; font-size: 10.5px; }
       .toolbar { padding: 5px 8px; }
       .pdf-viewport { padding: 10px 8px; gap: 12px; }
-      .statusbar { padding: 3px 10px max(3px, env(safe-area-inset-bottom)); font-size: 10px; gap: 6px; }
-      .mem-pill { padding: 2px 6px; font-size: 10px; }
       .thumb-rail { position: absolute; left: 0; top: 0; bottom: 0; z-index: 20; box-shadow: 8px 0 28px rgba(0, 0, 0, 0.2); }
       .hide-xs { display: none !important; }
     }
@@ -516,7 +567,14 @@
           <img src="./icon.svg" alt="InkSheet" />
           <span>InkSheet</span>
         </button>
-        <span class="doc-pill" id="doc-pill">PDF</span>
+      </div>
+      <div class="topbar-center">
+        <div class="status-chip" id="status-chip">
+          <span class="doc-pill" id="doc-pill">PDF</span>
+          <span id="status-left" data-i18n="status_ready">本地零上传 · 就绪</span>
+          <span class="mem-pill" id="mem-pill">0/8 RAM</span>
+          <button type="button" class="close-doc-btn" id="btn-close-doc" data-i18n-title="close_doc_title" title="关闭文档并清除缓存">×</button>
+        </div>
       </div>
       <div class="nav-right">
         <button type="button" class="btn primary" id="btn-open-file" data-i18n="open">导入</button>
@@ -582,7 +640,7 @@
       <button type="button" class="btn" data-tool="rect" data-i18n="tool_rect" title="R">矩形</button>
       <button type="button" class="btn" data-tool="ellipse" data-i18n="tool_ellipse" title="O">椭圆</button>
       <button type="button" class="btn" data-tool="text" data-i18n="tool_text" title="T">文字</button>
-      <button type="button" class="btn" data-tool="eraser-stroke" data-i18n="tool_eraser_stroke" title="X">整笔橡皮</button>
+      <button type="button" class="btn" data-tool="eraser-stroke" data-i18n="tool_eraser_stroke" title="X">笔画橡皮</button>
       <button type="button" class="btn" data-tool="eraser-partial" data-i18n="tool_eraser_partial" title="E">局部橡皮</button>
       <button type="button" class="btn" id="btn-palm" data-i18n="palm" data-i18n-title="palm_title">防误触</button>
       <div class="tb-sep"></div>
@@ -598,18 +656,12 @@
         <button type="button" class="swatch" data-color="#15171C" style="background:#15171C;"></button>
         <button type="button" class="swatch" data-color="#FACC15" style="background:#FACC15;"></button>
       </div>
-      <select class="inp" id="ink-width" style="height:26px;font-size:11px;padding:0 4px;">
-        <option value="0.0025" data-i18n="w_thin">细</option>
-        <option value="0.004" selected data-i18n="w_med">中</option>
-        <option value="0.007" data-i18n="w_thick">粗</option>
-        <option value="0.011" data-i18n="w_xthick">特粗</option>
-      </select>
-      <select class="inp eraser-sel" id="eraser-size" data-i18n-title="pop_eraser" style="height:26px;font-size:11px;padding:0 4px;">
-        <option value="0.012" data-i18n="e_sm">小橡皮</option>
-        <option value="0.022" selected data-i18n="e_md">中橡皮</option>
-        <option value="0.036" data-i18n="e_lg">大橡皮</option>
-        <option value="0.052" data-i18n="e_xl">超大</option>
-      </select>
+      <button type="button" class="icon-picker-btn" id="btn-width-picker" data-i18n-title="width_picker_title" title="笔刷粗细">
+        <svg viewBox="0 0 24 16" style="width:20px;height:14px;" aria-hidden="true"><line id="width-picker-line" x1="2" y1="8" x2="22" y2="8" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+      </button>
+      <button type="button" class="icon-picker-btn eraser-sel" id="btn-eraser-picker" data-i18n-title="eraser_picker_title" title="橡皮半径">
+        <svg viewBox="0 0 18 18" style="width:16px;height:16px;" aria-hidden="true"><circle id="eraser-picker-dot" cx="9" cy="9" r="4.6" fill="currentColor"/></svg>
+      </button>
       <div class="tb-sep"></div>
 
       <!-- Shared History -->
@@ -620,13 +672,13 @@
       <button type="button" class="btn danger" id="btn-clear-ink" data-i18n="clear_ink">清墨迹</button>
       <div class="tb-sep"></div>
 
-      <!-- PDF-only Suffix: Zoom & Document Operations -->
-      <div class="tb-inline-pair only-pdf">
+      <!-- Shared Zoom Controls (PDF & Image) -->
+      <div class="tb-inline-pair">
         <button type="button" class="btn" id="btn-zoom-out" title="-">−</button>
         <button type="button" class="btn" id="btn-zoom-in" title="+">+</button>
       </div>
-      <span class="only-pdf" id="zoom-lbl" style="font-family:var(--mono);font-size:11px;min-width:38px;text-align:center;flex-shrink:0;">115%</span>
-      <button type="button" class="btn only-pdf" id="btn-zoom-fit" data-i18n="fit" title="0">适应</button>
+      <span id="zoom-lbl" style="font-family:var(--mono);font-size:11px;min-width:38px;text-align:center;flex-shrink:0;">115%</span>
+      <button type="button" class="btn" id="btn-zoom-fit" data-i18n="fit" title="0">适应</button>
       <div class="tb-sep only-pdf"></div>
       <button type="button" class="btn only-pdf" id="btn-pdf-blank" data-i18n="blank_page">+ 空白页</button>
       <button type="button" class="btn only-pdf" id="btn-pdf-merge" data-i18n="merge">合并</button>
@@ -656,6 +708,7 @@
         <div class="empty-actions">
           <button type="button" class="btn primary" id="btn-empty-open" data-i18n="empty_open">导入文件</button>
           <button type="button" class="btn" id="btn-empty-blank" data-i18n="empty_blank">新建空白 PDF</button>
+          <button type="button" class="btn" id="btn-empty-blank-img" data-i18n="empty_blank_img">新建空白图片</button>
         </div>
       </div>
     </div>
@@ -689,10 +742,21 @@
     </div>
   </section>
 
-  <footer class="statusbar">
-    <span id="status-left" data-i18n="status_ready">本地零上传 · 就绪</span>
-    <span class="mem-pill" id="mem-pill">0/8 RAM</span>
-  </footer>
+  <!-- Brush Width Visual Icon Popover -->
+  <div class="size-popover" id="width-popover">
+    <button type="button" class="size-opt" data-w="0.0025" title="2.5"><svg viewBox="0 0 24 16" style="width:22px;height:14px;"><line x1="2" y1="8" x2="22" y2="8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
+    <button type="button" class="size-opt active" data-w="0.004" title="4.0"><svg viewBox="0 0 24 16" style="width:22px;height:14px;"><line x1="2" y1="8" x2="22" y2="8" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+    <button type="button" class="size-opt" data-w="0.007" title="7.0"><svg viewBox="0 0 24 16" style="width:22px;height:14px;"><line x1="2" y1="8" x2="22" y2="8" stroke="currentColor" stroke-width="4.2" stroke-linecap="round"/></svg></button>
+    <button type="button" class="size-opt" data-w="0.011" title="11.0"><svg viewBox="0 0 24 16" style="width:22px;height:14px;"><line x1="2" y1="8" x2="22" y2="8" stroke="currentColor" stroke-width="6.2" stroke-linecap="round"/></svg></button>
+  </div>
+
+  <!-- Eraser Radius Visual Icon Popover -->
+  <div class="size-popover" id="eraser-popover">
+    <button type="button" class="size-opt" data-e="0.012" title="1.2%"><svg viewBox="0 0 20 20" style="width:18px;height:18px;"><circle cx="10" cy="10" r="2.8" fill="currentColor"/></svg></button>
+    <button type="button" class="size-opt active" data-e="0.022" title="2.2%"><svg viewBox="0 0 20 20" style="width:18px;height:18px;"><circle cx="10" cy="10" r="4.4" fill="currentColor"/></svg></button>
+    <button type="button" class="size-opt" data-e="0.036" title="3.6%"><svg viewBox="0 0 20 20" style="width:18px;height:18px;"><circle cx="10" cy="10" r="6.1" fill="currentColor"/></svg></button>
+    <button type="button" class="size-opt" data-e="0.052" title="5.2%"><svg viewBox="0 0 20 20" style="width:18px;height:18px;"><circle cx="10" cy="10" r="7.8" fill="currentColor"/></svg></button>
+  </div>
 
   <!-- Color, Brush & Eraser Popover -->
   <div class="popover" id="color-popover">
@@ -812,22 +876,34 @@
       <strong style="font-size:14px;" data-i18n="keys_modal_title">快捷键</strong>
       <div class="keys-group">
         <div class="keys-sec" data-i18n="keys_global">通用</div>
+        <div class="key-row"><span data-i18n="key_open">导入文件</span><kbd id="kbd-open">Ctrl + O</kbd></div>
+        <div class="key-row"><span data-i18n="key_export">导出文档</span><kbd id="kbd-export">Ctrl + S</kbd></div>
+        <div class="key-row"><span data-i18n="key_paste">粘贴图片 / PDF / 页面</span><kbd id="kbd-paste">Ctrl + V</kbd></div>
         <div class="key-row"><span data-i18n="key_undo">撤销 / 重做</span><span><kbd id="kbd-undo">Ctrl + Z</kbd> / <kbd id="kbd-redo">Ctrl + Y</kbd></span></div>
         <div class="key-row"><span data-i18n="key_del_last">删除最后一笔</span><span id="kbd-del-wrap"><kbd>Backspace</kbd> / <kbd>Del</kbd></span></div>
         <div class="key-row"><span data-i18n="key_clear">清空当前页墨迹</span><kbd id="kbd-clear">Shift + Del</kbd></div>
+        <div class="key-row"><span data-i18n="key_space_pan">按住抓手拖动</span><kbd>Space</kbd></div>
         <div class="key-row"><span data-i18n="key_fs">禅模式</span><kbd>F</kbd></div>
         <div class="key-row"><span data-i18n="key_bracket">增减笔刷 / 橡皮尺寸</span><span><kbd>[</kbd> / <kbd>]</kbd></span></div>
         <div class="key-row"><span data-i18n="key_colors">快速切换 1–9 色</span><kbd>1–9</kbd></div>
-        <div class="keys-sec" data-i18n="keys_pdf">PDF 工具</div>
+        <div class="keys-sec" data-i18n="keys_pdf">PDF 工具与页面</div>
         <div class="key-row"><span data-i18n="tool_pan">抓手</span><kbd>V</kbd></div>
         <div class="key-row"><span data-i18n="tool_pen">钢笔</span><kbd>P</kbd></div>
         <div class="key-row"><span data-i18n="tool_highlighter">荧光笔</span><kbd>H</kbd></div>
         <div class="key-row"><span data-i18n="tool_eraser_partial">局部橡皮</span><span><kbd>E</kbd> / <kbd>X</kbd></span></div>
+        <div class="key-row"><span data-i18n="key_page_cc">复制 / 剪切当前页</span><span><kbd id="kbd-pcopy">Ctrl + C</kbd> / <kbd id="kbd-pcut">Ctrl + X</kbd></span></div>
+        <div class="key-row"><span data-i18n="key_page_dup">原地复制页面</span><kbd id="kbd-pdup">Ctrl + D</kbd></div>
+        <div class="key-row"><span data-i18n="key_page_rot">旋转当前页 90°</span><kbd id="kbd-prot">Alt + R</kbd></div>
+        <div class="key-row"><span data-i18n="key_toggle_pages">展开 / 隐藏页面栏</span><kbd>B</kbd></div>
         <div class="key-row"><span data-i18n="key_zoom">缩放 / 适应</span><span><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></span></div>
-        <div class="key-row"><span data-i18n="key_nav">上下翻页</span><span><kbd>PgUp</kbd> / <kbd>PgDn</kbd></span></div>
+        <div class="key-row"><span data-i18n="key_nav">上下翻页</span><span><kbd>←</kbd> / <kbd>→</kbd></span></div>
         <div class="keys-sec" data-i18n="keys_img">图片工具</div>
         <div class="key-row"><span data-i18n="tool_mosaic">马赛克</span><kbd>M</kbd></div>
         <div class="key-row"><span data-i18n="key_crop">切换裁切模式</span><kbd>C</kbd></div>
+        <div class="keys-sec" data-i18n="keys_gestures">触控与手写笔</div>
+        <div class="key-row"><span data-i18n="key_touch_pinch">双指捏合缩放 / 平移画布</span><kbd>Pinch</kbd></div>
+        <div class="key-row"><span data-i18n="key_pen_eraser">手写笔橡皮键 → 临时橡皮</span><kbd>Pen Tail</kbd></div>
+        <div class="key-row"><span data-i18n="key_pen_right">手写笔右键 → 拖动平移 / 单击调色</span><kbd>Barrel</kbd></div>
       </div>
       <button type="button" class="btn" data-close="modal-keys" data-i18n="close">关闭</button>
     </div>
@@ -842,6 +918,7 @@
 
   <script src="./vendor/pdf-lib.min.js"></script>
   <script src="./inksheet-i18n.js"></script>
+  <script src="./inksheet-store.js"></script>
   <script src="./inksheet-zip.js"></script>
   <script src="./inksheet-ink.js"></script>
   <script src="./inksheet-pdf.js"></script>
@@ -887,6 +964,42 @@
         setTimeout(() => URL.revokeObjectURL(u), 5000);
       };
 
+      /* IndexedDB WIP Auto-Persistence */
+      let saveTimer = 0;
+      let isRestoring = false;
+      const persistSessionNow = async () => {
+        if (isRestoring || !window.InksheetStore) return;
+        try {
+          if (mode === 'pdf' && pdfStudio.pages.length && pdfStudio.sourceBytes) {
+            const snap = pdfStudio.exportSessionState();
+            if (snap) await InksheetStore.saveSession(snap);
+          } else if (mode === 'image' && imgEditor.baseCanvas.width) {
+            const snap = await imgEditor.exportSessionState();
+            if (snap) await InksheetStore.saveSession(snap);
+          }
+        } catch (_) {}
+      };
+      const scheduleSave = () => {
+        if (isRestoring || mode === 'empty') return;
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => { persistSessionNow(); }, 450);
+      };
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') persistSessionNow();
+      });
+      window.addEventListener('pagehide', () => { persistSessionNow(); });
+
+      /* Pen-tip Context Popover (Wacom Right-Click Barrel Button) */
+      const openColorPopoverAt = (x, y) => {
+        renderColorPopover();
+        colorPop.classList.add('open');
+        const pw = 256, ph = colorPop.offsetHeight || 290;
+        const left = Math.max(8, Math.min(window.innerWidth - pw - 8, x - pw * 0.2));
+        const top = Math.max(8, Math.min(window.innerHeight - ph - 8, y + 8));
+        colorPop.style.left = `${left}px`;
+        colorPop.style.top = `${top}px`;
+      };
+
       /* Core Studio Instances */
       let lastPdfStats = null;
       const pdfStudio = new InksheetPdfStudio({
@@ -894,9 +1007,11 @@
         thumbsEl: $('thumb-rail'),
         getToolState: () => toolState,
         onToast: toast,
+        onMutate: scheduleSave,
+        onPenContextMenu: openColorPopoverAt,
         onStats: (s) => {
           lastPdfStats = s;
-          $('zoom-lbl').textContent = Math.round(s.zoom * 100) + '%';
+          if (mode === 'pdf') $('zoom-lbl').textContent = Math.round(s.zoom * 100) + '%';
           $('page-total').textContent = `/ ${s.pageCount}`;
           if (document.activeElement !== $('page-jump')) $('page-jump').value = String(s.activePage || 1);
           $('page-jump').max = String(Math.max(1, s.pageCount));
@@ -914,10 +1029,13 @@
         cropBox: $('crop-box'),
         cropBadge: $('crop-badge'),
         getToolState: () => ({ ...toolState, tool: imgEditor.cropActive ? 'crop' : toolState.tool }),
+        onPenContextMenu: openColorPopoverAt,
         onChange: (info) => {
           if (mode === 'image') {
             $('status-left').textContent = t('status_img', { name: info.fileName, w: info.width, h: info.height, ink: info.inkCount });
+            $('zoom-lbl').textContent = Math.round((info.zoom || 1) * 100) + '%';
           }
+          scheduleSave();
         },
         onCropChange: (pw, ph) => {
           if (!$('crop-px-w').value) $('crop-px-w').placeholder = `${pw}`;
@@ -930,24 +1048,33 @@
         mode = m === 'pdf' || m === 'image' ? m : 'empty';
         $('studio-main').setAttribute('data-doc', mode);
         const pill = $('doc-pill');
+        const closeBtn = $('btn-close-doc');
+        const memPill = $('mem-pill');
         if (mode === 'empty') {
           pill.classList.remove('show');
+          closeBtn.classList.remove('show');
+          memPill.style.display = 'none';
           $('status-left').textContent = t('status_ready');
         } else {
           pill.textContent = mode === 'pdf' ? t('doc_pdf') : t('doc_img');
           pill.classList.add('show');
+          closeBtn.classList.add('show');
           if (mode === 'pdf') {
+            memPill.style.display = '';
             imgEditor.setCropMode(false);
             $('btn-img-mode-crop').classList.remove('active');
             if (toolState.tool === 'mosaic') setTool('pen');
             if (lastPdfStats) {
               $('status-left').textContent = t('status_pdf', { name: lastPdfStats.fileName, pages: lastPdfStats.pageCount, ink: lastPdfStats.inkCount });
+              $('zoom-lbl').textContent = Math.round(lastPdfStats.zoom * 100) + '%';
             }
           } else {
+            memPill.style.display = 'none';
             if (toolState.tool === 'pan' || toolState.tool === 'highlighter') setTool('pen');
             if (imgEditor.baseCanvas.width) {
               const info = imgEditor.getInfo();
               $('status-left').textContent = t('status_img', { name: info.fileName, w: info.width, h: info.height, ink: info.inkCount });
+              $('zoom-lbl').textContent = Math.round((info.zoom || 1) * 100) + '%';
             }
           }
         }
@@ -956,8 +1083,10 @@
       /* Unified File Router (PDFs & Images) */
       async function openImageFile(file) {
         await imgEditor.loadFile(file);
+        imgEditor.setZoom(1);
         setMode('image');
         syncAdjSliders();
+        scheduleSave();
         toast(t('t_opened', { name: file.name || 'image' }));
       }
       async function createBlankPdfDoc() {
@@ -968,6 +1097,14 @@
         $('thumb-rail').classList.add('collapsed');
         $('btn-toggle-thumbs').classList.remove('active');
         setMode('pdf');
+        scheduleSave();
+      }
+      function createBlankImageDoc() {
+        imgEditor.createBlankImage(1600, 1000, 'blank.png');
+        setMode('image');
+        syncAdjSliders();
+        scheduleSave();
+        toast(t('t_blank_img'));
       }
       async function handleFiles(fileList) {
         const files = Array.from(fileList || []);
@@ -1045,13 +1182,28 @@
         });
         renderColorPopover();
       };
+      const WIDTH_MAP = [
+        { v: 0.0025, sw: 1.4 },
+        { v: 0.004, sw: 2.6 },
+        { v: 0.007, sw: 4.2 },
+        { v: 0.011, sw: 6.2 }
+      ];
+      const ERASER_MAP = [
+        { v: 0.012, r: 2.8 },
+        { v: 0.022, r: 4.4 },
+        { v: 0.036, r: 6.1 },
+        { v: 0.052, r: 7.8 }
+      ];
       const syncWidthUi = (val) => {
         const v = Math.max(0.0015, Math.min(0.016, Number(val) || 0.004));
         toolState.width = v;
         $('pop-width').value = String(v);
         $('pop-w-val').textContent = (v * 1000).toFixed(1);
-        const match = ['0.0025', '0.004', '0.007', '0.011'].find((opt) => Math.abs(Number(opt) - v) < 0.0008);
-        if (match) $('ink-width').value = match;
+        const sw = Math.max(1.2, Math.min(6.8, (v / 0.011) * 6.0));
+        $('width-picker-line').setAttribute('stroke-width', sw.toFixed(1));
+        document.querySelectorAll('#width-popover .size-opt').forEach((btn) => {
+          btn.classList.toggle('active', Math.abs(Number(btn.dataset.w) - v) < 0.0008);
+        });
       };
       const syncOpacityUi = (val) => {
         const v = Math.max(0.2, Math.min(1, Number(val) || 1));
@@ -1064,8 +1216,11 @@
         toolState.eraserRadius = v;
         $('pop-eraser').value = String(v);
         $('pop-e-val').textContent = (v * 100).toFixed(1) + '%';
-        const match = ['0.012', '0.022', '0.036', '0.052'].find((opt) => Math.abs(Number(opt) - v) < 0.005);
-        if (match) $('eraser-size').value = match;
+        const rr = Math.max(2.6, Math.min(7.8, 2.0 + (v / 0.052) * 5.8));
+        $('eraser-picker-dot').setAttribute('r', rr.toFixed(1));
+        document.querySelectorAll('#eraser-popover .size-opt').forEach((btn) => {
+          btn.classList.toggle('active', Math.abs(Number(btn.dataset.e) - v) < 0.005);
+        });
         pdfStudio._redrawLiveInk();
         imgEditor.inkCtrl.redraw();
       };
@@ -1103,34 +1258,71 @@
         }
         toolState.tool = toolName;
         document.querySelectorAll('#main-toolbar [data-tool]').forEach((x) => x.classList.toggle('active', x.dataset.tool === toolName));
-        $('eraser-size').classList.toggle('highlight', toolName === 'eraser-stroke' || toolName === 'eraser-partial');
+        $('btn-eraser-picker').classList.toggle('highlight', toolName === 'eraser-stroke' || toolName === 'eraser-partial');
         pdfStudio.syncInteractiveTool();
         imgEditor.syncInteractiveTool();
         pdfStudio._redrawLiveInk();
         imgEditor.inkCtrl.redraw();
       }
 
-      /* Popover */
+      /* Popovers (Color, Width Icon Picker, Eraser Icon Picker) */
       const colorPop = $('color-popover');
-      const openColorPopover = (anchorEl) => {
-        renderColorPopover();
-        colorPop.classList.add('open');
+      const widthPop = $('width-popover');
+      const eraserPop = $('eraser-popover');
+      const closeAllPopovers = () => {
+        colorPop.classList.remove('open');
+        widthPop.classList.remove('open');
+        eraserPop.classList.remove('open');
+      };
+      const positionPopoverAtAnchor = (pop, anchorEl) => {
         const r = anchorEl.getBoundingClientRect();
-        const pw = 256, ph = colorPop.offsetHeight || 290;
+        const pw = pop.offsetWidth || 168, ph = pop.offsetHeight || 48;
         let left = r.left, top = r.bottom + 6;
         if (document.documentElement.getAttribute('data-dock') === 'left' && window.innerWidth > 680) {
           left = r.right + 8; top = r.top;
         }
         left = Math.max(8, Math.min(window.innerWidth - pw - 8, left));
         top = Math.max(8, Math.min(window.innerHeight - ph - 8, top));
-        colorPop.style.left = `${left}px`;
-        colorPop.style.top = `${top}px`;
+        pop.style.left = `${left}px`;
+        pop.style.top = `${top}px`;
+      };
+      const openColorPopover = (anchorEl) => {
+        const wasOpen = colorPop.classList.contains('open');
+        closeAllPopovers();
+        if (wasOpen) return;
+        renderColorPopover();
+        colorPop.classList.add('open');
+        positionPopoverAtAnchor(colorPop, anchorEl);
       };
       $('btn-color-pop').onclick = (e) => { e.stopPropagation(); openColorPopover(e.currentTarget); };
-      $('btn-pop-close').onclick = () => colorPop.classList.remove('open');
+      $('btn-width-picker').onclick = (e) => {
+        e.stopPropagation();
+        const wasOpen = widthPop.classList.contains('open');
+        closeAllPopovers();
+        if (wasOpen) return;
+        widthPop.classList.add('open');
+        positionPopoverAtAnchor(widthPop, e.currentTarget);
+      };
+      $('btn-eraser-picker').onclick = (e) => {
+        e.stopPropagation();
+        const wasOpen = eraserPop.classList.contains('open');
+        closeAllPopovers();
+        if (wasOpen) return;
+        eraserPop.classList.add('open');
+        positionPopoverAtAnchor(eraserPop, e.currentTarget);
+      };
+      document.querySelectorAll('#width-popover .size-opt').forEach((b) => {
+        b.onclick = () => { syncWidthUi(b.dataset.w); widthPop.classList.remove('open'); };
+      });
+      document.querySelectorAll('#eraser-popover .size-opt').forEach((b) => {
+        b.onclick = () => { syncEraserUi(b.dataset.e); eraserPop.classList.remove('open'); };
+      });
+      $('btn-pop-close').onclick = closeAllPopovers;
       document.addEventListener('pointerdown', (e) => {
-        if (colorPop.classList.contains('open') && !colorPop.contains(e.target) && !e.target.closest('.color-trigger')) {
-          colorPop.classList.remove('open');
+        if (
+          !e.target.closest('#color-popover, #width-popover, #eraser-popover, .color-trigger, #btn-width-picker, #btn-eraser-picker')
+        ) {
+          closeAllPopovers();
         }
       });
       $('pop-color-pick').oninput = (e) => syncColorUi(e.target.value);
@@ -1141,18 +1333,29 @@
       $('pop-eraser').oninput = (e) => syncEraserUi(e.target.value);
 
       /* Platform-Adaptive Shortcut Labels (spaced around +) */
-      const isAppleDesktop = /Macintosh|Mac OS X|iPad/i.test(navigator.userAgent || '');
-      const K_UNDO = isAppleDesktop ? 'Cmd + Z' : 'Ctrl + Z';
+      const ua = navigator.userAgent || '';
+      const isAppleDesktop = /Macintosh|Mac OS X|iPad|iPhone/i.test(ua);
+      const MOD = isAppleDesktop ? 'Cmd' : 'Ctrl';
+      const K_UNDO = `${MOD} + Z`;
       const K_REDO = isAppleDesktop ? 'Cmd + Shift + Z' : 'Ctrl + Y';
       const K_CLEAR = isAppleDesktop ? 'Shift + Delete' : 'Shift + Del';
       const applyPlatformKeys = () => {
+        $('kbd-open').textContent = `${MOD} + O`;
+        $('kbd-export').textContent = `${MOD} + S`;
+        $('kbd-paste').textContent = `${MOD} + V`;
         $('kbd-undo').textContent = K_UNDO;
         $('kbd-redo').textContent = K_REDO;
         $('kbd-clear').textContent = K_CLEAR;
+        $('kbd-pcopy').textContent = `${MOD} + C`;
+        $('kbd-pcut').textContent = `${MOD} + X`;
+        $('kbd-pdup').textContent = `${MOD} + D`;
+        $('kbd-prot').textContent = isAppleDesktop ? 'Option + R' : 'Alt + R';
         if (isAppleDesktop) $('kbd-del-wrap').innerHTML = '<kbd>Delete</kbd>';
         $('btn-undo').title = K_UNDO;
         $('btn-redo').title = K_REDO;
         $('btn-clear-ink').title = K_CLEAR;
+        $('btn-open-file').title = `${MOD} + O`;
+        $('btn-export-main').title = `${MOD} + S`;
       };
       applyPlatformKeys();
 
@@ -1185,6 +1388,7 @@
           $('doc-pill').textContent = t('doc_pdf');
           $('status-left').textContent = t('status_pdf', { name: lastPdfStats.fileName, pages: lastPdfStats.pageCount, ink: lastPdfStats.inkCount });
           $('mem-pill').textContent = t('mem_pill', { active: lastPdfStats.activeCanvases, max: lastPdfStats.maxCanvases });
+          pdfStudio.renderThumbs();
         } else if (mode === 'image' && imgEditor.baseCanvas.width) {
           $('doc-pill').textContent = t('doc_img');
           const info = imgEditor.getInfo();
@@ -1204,11 +1408,24 @@
         try { localStorage.setItem('inksheet_theme', next); } catch (_) {}
       };
 
-      /* Unified Open / Empty / Export */
+      /* Unified Open / Empty / Close / Export */
       const triggerOpen = () => $('inp-open-any').click();
       $('btn-open-file').onclick = triggerOpen;
       $('btn-empty-open').onclick = triggerOpen;
       $('btn-empty-blank').onclick = () => createBlankPdfDoc();
+      $('btn-empty-blank-img').onclick = () => createBlankImageDoc();
+      $('btn-close-doc').onclick = async () => {
+        clearTimeout(saveTimer);
+        if (mode === 'pdf') await pdfStudio.destroyDoc();
+        else if (mode === 'image') {
+          imgEditor.baseCanvas.width = 0; imgEditor.baseCanvas.height = 0;
+          imgEditor.inkCanvas.width = 0; imgEditor.inkCanvas.height = 0;
+          imgEditor.annotations = [];
+        }
+        if (window.InksheetStore) await InksheetStore.clearSession();
+        setMode('empty');
+        toast(t('t_doc_closed'));
+      };
       $('inp-open-any').onchange = async (e) => {
         const fs = Array.from(e.target.files || []); e.target.value = '';
         await handleFiles(fs);
@@ -1241,24 +1458,121 @@
       $('page-jump').onkeydown = (e) => { if (e.key === 'Enter') { pdfStudio.jumpToPage($('page-jump').value); $('page-jump').blur(); } };
       document.querySelectorAll('#main-toolbar [data-tool]').forEach((b) => { b.onclick = () => setTool(b.dataset.tool); });
       document.querySelectorAll('#main-toolbar .swatch').forEach((s) => { s.onclick = () => syncColorUi(s.dataset.color); });
-      $('ink-width').onchange = (e) => syncWidthUi(e.target.value);
-      $('eraser-size').onchange = (e) => syncEraserUi(e.target.value);
       $('btn-palm').onclick = () => setPalmReject(!toolState.palmReject);
-      $('btn-undo').onclick = () => (mode === 'image' ? imgEditor.undo() : pdfStudio.undo());
-      $('btn-redo').onclick = () => (mode === 'image' ? imgEditor.redo() : pdfStudio.redo());
+      $('btn-undo').onclick = () => { if (mode === 'image') imgEditor.undo(); else pdfStudio.undo(); scheduleSave(); };
+      $('btn-redo').onclick = () => { if (mode === 'image') imgEditor.redo(); else pdfStudio.redo(); scheduleSave(); };
       $('btn-clear-ink').onclick = () => {
         const ok = mode === 'image' ? imgEditor.clearAnnotations() : pdfStudio.clearPageAnnotations();
         toast(t(ok ? 't_cleared' : 't_no_ink'));
       };
-      $('btn-zoom-out').onclick = () => pdfStudio.setZoom(pdfStudio.zoom - 0.15);
-      $('btn-zoom-in').onclick = () => pdfStudio.setZoom(pdfStudio.zoom + 0.15);
-      $('btn-zoom-fit').onclick = () => pdfStudio.fitWidth();
+      const doZoomBy = (delta) => {
+        if (mode === 'image') imgEditor.setZoom(imgEditor.zoom + delta);
+        else { pdfStudio.setZoom(pdfStudio.zoom + delta); scheduleSave(); }
+      };
+      $('btn-zoom-out').onclick = () => doZoomBy(-0.15);
+      $('btn-zoom-in').onclick = () => doZoomBy(0.15);
+      $('btn-zoom-fit').onclick = () => {
+        if (mode === 'image') imgEditor.setZoom(1);
+        else { pdfStudio.fitWidth(); scheduleSave(); }
+      };
       $('pdf-viewport').addEventListener('wheel', (e) => {
         if (e.ctrlKey || e.metaKey) {
           e.preventDefault();
           pdfStudio.setZoom(pdfStudio.zoom + (e.deltaY < 0 ? 0.12 : -0.12));
+          scheduleSave();
         }
       }, { passive: false });
+      $('img-stage').addEventListener('wheel', (e) => {
+        if (e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          imgEditor.setZoom(imgEditor.zoom + (e.deltaY < 0 ? 0.12 : -0.12));
+        }
+      }, { passive: false });
+
+      /* Two-Finger Touch Pinch-Zoom & Pan Controller (Touchscreen Laptops, iPad, Android) */
+      function bindPinchZoom(container, getZoom, setZoom, getPreviewEl) {
+        const touches = new Map();
+        let pinch = null;
+        container.addEventListener('pointerdown', (e) => {
+          if (e.pointerType !== 'touch') return;
+          touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (touches.size === 2) {
+            const [a, b] = Array.from(touches.values());
+            pinch = {
+              startDist: Math.max(12, Math.hypot(b.x - a.x, b.y - a.y)),
+              startZoom: getZoom(),
+              prevMx: (a.x + b.x) * 0.5,
+              prevMy: (a.y + b.y) * 0.5,
+              ratio: 1,
+              el: getPreviewEl()
+            };
+          }
+        }, { capture: true, passive: true });
+        container.addEventListener('pointermove', (e) => {
+          if (e.pointerType !== 'touch' || !touches.has(e.pointerId)) return;
+          touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (pinch && touches.size === 2) {
+            e.preventDefault();
+            const [a, b] = Array.from(touches.values());
+            const dist = Math.max(12, Math.hypot(b.x - a.x, b.y - a.y));
+            const mx = (a.x + b.x) * 0.5;
+            const my = (a.y + b.y) * 0.5;
+            container.scrollLeft -= (mx - pinch.prevMx);
+            container.scrollTop -= (my - pinch.prevMy);
+            pinch.prevMx = mx;
+            pinch.prevMy = my;
+            pinch.ratio = Math.max(0.35, Math.min(3.5, dist / pinch.startDist));
+            if (pinch.el) {
+              pinch.el.style.transformOrigin = 'center top';
+              pinch.el.style.transform = `scale(${pinch.ratio.toFixed(3)})`;
+            }
+          }
+        }, { capture: true, passive: false });
+        const endTouch = (e) => {
+          if (e.pointerType !== 'touch') return;
+          touches.delete(e.pointerId);
+          if (pinch && touches.size < 2) {
+            const p = pinch;
+            pinch = null;
+            if (p.el) { p.el.style.transform = ''; p.el.style.transformOrigin = ''; }
+            if (Math.abs(p.ratio - 1) > 0.04) {
+              setZoom(p.startZoom * p.ratio);
+            }
+          }
+        };
+        container.addEventListener('pointerup', endTouch, { capture: true, passive: true });
+        container.addEventListener('pointercancel', endTouch, { capture: true, passive: true });
+      }
+      bindPinchZoom($('pdf-viewport'), () => pdfStudio.zoom, (z) => { pdfStudio.setZoom(z); scheduleSave(); }, () => {
+        const p = pdfStudio.pages[pdfStudio.activePageIdx];
+        return p ? $('pdf-viewport').querySelector(`[data-page-id="${p.id}"]`) : null;
+      });
+      bindPinchZoom($('img-stage'), () => imgEditor.zoom, (z) => imgEditor.setZoom(z), () => $('img-wrap'));
+
+      /* Spacebar Hold-to-Pan */
+      let spacePanActive = false;
+      let spaceDrag = null;
+      const getActiveScrollStage = () => (mode === 'image' ? $('img-stage') : $('pdf-viewport'));
+      const attachSpacePan = (stage) => {
+        stage.addEventListener('pointerdown', (e) => {
+          if (!spacePanActive) return;
+          e.preventDefault(); e.stopPropagation();
+          spaceDrag = { stage, x: e.clientX, y: e.clientY, sl: stage.scrollLeft, st: stage.scrollTop };
+          stage.classList.add('dragging');
+          try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+        }, { capture: true });
+        stage.addEventListener('pointermove', (e) => {
+          if (!spaceDrag || spaceDrag.stage !== stage) return;
+          e.preventDefault(); e.stopPropagation();
+          stage.scrollLeft = spaceDrag.sl - (e.clientX - spaceDrag.x);
+          stage.scrollTop = spaceDrag.st - (e.clientY - spaceDrag.y);
+        }, { capture: true });
+        const endSp = () => { if (spaceDrag) { spaceDrag.stage.classList.remove('dragging'); spaceDrag = null; } };
+        stage.addEventListener('pointerup', endSp, { capture: true });
+        stage.addEventListener('pointercancel', endSp, { capture: true });
+      };
+      attachSpacePan($('pdf-viewport'));
+      attachSpacePan($('img-stage'));
 
       /* PDF Operations */
       $('btn-pdf-blank').onclick = () => pdfStudio.insertBlankPage();
@@ -1414,48 +1728,109 @@
         await handleFiles(e.dataTransfer.files);
       });
 
-      /* Clipboard Image Paste */
+      /* Universal Clipboard Paste (PDF / Image / Copied PDF Page) */
       document.addEventListener('paste', async (e) => {
         const tag = (document.activeElement?.tagName || '').toUpperCase();
         if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        const files = Array.from(e.clipboardData?.files || []);
         const items = Array.from(e.clipboardData?.items || []);
-        const imgItem = items.find((it) => it.type && it.type.startsWith('image/'));
-        if (!imgItem) return;
-        const file = imgItem.getAsFile();
-        if (file) { e.preventDefault(); await openImageFile(file); }
+        const pdfFile = files.find((f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
+        if (pdfFile) {
+          e.preventDefault();
+          await handleFiles([pdfFile]);
+          return;
+        }
+        const imgFile = files.find((f) => f.type && f.type.startsWith('image/'))
+          || items.find((it) => it.type && it.type.startsWith('image/'))?.getAsFile();
+        if (imgFile) {
+          e.preventDefault();
+          await openImageFile(imgFile);
+          return;
+        }
+        if (mode === 'pdf' && pdfStudio.hasCopiedPage()) {
+          e.preventDefault();
+          if (pdfStudio.pastePage()) toast(t('t_page_pasted'));
+        }
       });
 
-      /* Modal Close & Keyboard Shortcuts */
+      /* Modal Close & Platform-Adaptive Keyboard Shortcuts */
       document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => $(b.dataset.close).classList.remove('open'); });
       const PDF_KEY_TOOLS = { v: 'pan', p: 'pen', h: 'highlighter', l: 'line', a: 'arrow', r: 'rect', o: 'ellipse', t: 'text', e: 'eraser-partial', x: 'eraser-stroke' };
       const IMG_KEY_TOOLS = { p: 'pen', m: 'mosaic', l: 'line', a: 'arrow', r: 'rect', o: 'ellipse', t: 'text', e: 'eraser-partial', x: 'eraser-stroke' };
+
+      document.addEventListener('keyup', (e) => {
+        if (e.code === 'Space' && spacePanActive) {
+          spacePanActive = false;
+          spaceDrag = null;
+          $('pdf-viewport').classList.remove('space-pan', 'dragging');
+          $('img-stage').classList.remove('space-pan', 'dragging');
+        }
+      });
 
       document.addEventListener('keydown', (e) => {
         const tag = (e.target?.tagName || '').toUpperCase();
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
         const k = e.key.toLowerCase();
+        const mod = e.ctrlKey || e.metaKey;
 
+        if (e.code === 'Space' && !mod && !e.altKey && mode !== 'empty') {
+          e.preventDefault();
+          if (!spacePanActive) {
+            spacePanActive = true;
+            getActiveScrollStage().classList.add('space-pan');
+          }
+          return;
+        }
         if (e.key === 'Escape') {
-          colorPop.classList.remove('open');
+          closeAllPopovers();
           const openModals = document.querySelectorAll('.modal-bg.open');
           if (openModals.length) openModals.forEach((m) => m.classList.remove('open'));
           else if (document.documentElement.classList.contains('zen-mode')) toggleFullscreen(false);
           return;
         }
-        if (k === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey) { toggleFullscreen(); return; }
+        if (k === 'f' && !mod && !e.altKey) { toggleFullscreen(); return; }
         if (e.key === '?') { $('modal-keys').classList.toggle('open'); return; }
-        if ((e.ctrlKey || e.metaKey) && k === 'z') {
+        if (mod && k === 'o') { e.preventDefault(); triggerOpen(); return; }
+        if (mod && k === 's') { e.preventDefault(); $('btn-export-main').click(); return; }
+        if (mod && k === 'z') {
           e.preventDefault();
           if (e.shiftKey) (mode === 'image' ? imgEditor.redo() : pdfStudio.redo());
           else (mode === 'image' ? imgEditor.undo() : pdfStudio.undo());
+          scheduleSave();
           return;
         }
-        if ((e.ctrlKey || e.metaKey) && k === 'y') {
+        if (mod && k === 'y') {
           e.preventDefault();
           (mode === 'image' ? imgEditor.redo() : pdfStudio.redo());
+          scheduleSave();
           return;
         }
-        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (mode === 'pdf' && mod && !e.altKey) {
+          const selText = (window.getSelection && String(window.getSelection())) || '';
+          if (k === 'c' && !selText) {
+            e.preventDefault();
+            if (pdfStudio.copyPage()) toast(t('t_page_copied', { n: pdfStudio.activePageIdx + 1 }));
+            return;
+          }
+          if (k === 'x' && !selText) {
+            e.preventDefault();
+            const n = pdfStudio.activePageIdx + 1;
+            if (pdfStudio.cutPage()) toast(t('t_page_cut', { n }));
+            return;
+          }
+          if (k === 'd') {
+            e.preventDefault();
+            pdfStudio.duplicatePage(pdfStudio.activePageIdx);
+            toast(t('t_page_dup'));
+            return;
+          }
+        }
+        if (mode === 'pdf' && e.altKey && !mod && k === 'r') {
+          e.preventDefault();
+          pdfStudio.rotatePage(pdfStudio.activePageIdx, 90);
+          return;
+        }
+        if (mod || e.altKey) return;
         if (mode === 'empty') return;
 
         if (e.key === 'Backspace' || e.key === 'Delete') {
@@ -1486,19 +1861,23 @@
           return;
         }
         if (mode === 'pdf') {
+          if (k === 'b') { $('btn-toggle-thumbs').click(); return; }
           if (PDF_KEY_TOOLS[k]) setTool(PDF_KEY_TOOLS[k]);
-          else if (k === '+' || k === '=') pdfStudio.setZoom(pdfStudio.zoom + 0.15);
-          else if (k === '-') pdfStudio.setZoom(pdfStudio.zoom - 0.15);
-          else if (k === '0') pdfStudio.fitWidth();
-          else if (e.key === 'PageDown') pdfStudio.jumpToPage(pdfStudio.activePageIdx + 2);
-          else if (e.key === 'PageUp') pdfStudio.jumpToPage(pdfStudio.activePageIdx);
+          else if (k === '+' || k === '=') { pdfStudio.setZoom(pdfStudio.zoom + 0.15); scheduleSave(); }
+          else if (k === '-') { pdfStudio.setZoom(pdfStudio.zoom - 0.15); scheduleSave(); }
+          else if (k === '0') { pdfStudio.fitWidth(); scheduleSave(); }
+          else if (e.key === 'PageDown' || e.key === 'ArrowRight') pdfStudio.jumpToPage(pdfStudio.activePageIdx + 2);
+          else if (e.key === 'PageUp' || e.key === 'ArrowLeft') pdfStudio.jumpToPage(pdfStudio.activePageIdx);
         } else if (mode === 'image') {
           if (IMG_KEY_TOOLS[k]) setTool(IMG_KEY_TOOLS[k]);
           else if (k === 'c') $('btn-img-mode-crop').click();
+          else if (k === '+' || k === '=') imgEditor.setZoom(imgEditor.zoom + 0.15);
+          else if (k === '-') imgEditor.setZoom(imgEditor.zoom - 0.15);
+          else if (k === '0') imgEditor.setZoom(1);
         }
       });
 
-      /* Initial State Hydration */
+      /* Initial State Hydration + Auto-Restore Last WIP Session */
       setDock(document.documentElement.getAttribute('data-dock') || 'top');
       syncColorUi(toolState.color);
       syncWidthUi(toolState.width);
@@ -1507,6 +1886,23 @@
       syncPalmUi();
       setMode('empty');
       applyLangRefresh();
+
+      (async () => {
+        if (!window.InksheetStore) return;
+        try {
+          const saved = await InksheetStore.loadSession();
+          if (!saved || mode !== 'empty') return;
+          isRestoring = true;
+          if (saved.mode === 'pdf') {
+            const ok = await pdfStudio.restoreSessionState(saved);
+            if (ok) { setMode('pdf'); toast(t('t_restored')); }
+          } else if (saved.mode === 'image') {
+            const ok = await imgEditor.restoreSessionState(saved);
+            if (ok) { setMode('image'); syncAdjSliders(); toast(t('t_restored')); }
+          }
+        } catch (_) {}
+        finally { isRestoring = false; }
+      })();
 
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
@@ -1530,6 +1926,9 @@
         addCustomColor,
         removeCustomColor,
         openColorPopover: () => openColorPopover($('btn-color-pop')),
+        persistSessionNow,
+        createBlankImageDoc,
+        createBlankPdfDoc,
         toolState,
         pdfStudio,
         imgEditor,

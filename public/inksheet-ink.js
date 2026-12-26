@@ -157,14 +157,33 @@
     return { x: x2, y: y2 };
   }
 
-  function renderSmoothPath(ctx, pts, w, h) {
+  function renderSmoothPath(ctx, pts, w, h, variableWidth = false, baseLw = 2) {
     if (!pts || !pts.length) return;
-    ctx.beginPath();
     if (pts.length === 1) {
-      ctx.arc(pts[0].x * w, pts[0].y * h, Math.max(0.5, ctx.lineWidth / 2), 0, Math.PI * 2);
+      ctx.beginPath();
+      const r = variableWidth ? Math.max(0.6, baseLw * (0.55 + (pts[0].p ?? 0.5) * 0.9) * 0.5) : Math.max(0.5, ctx.lineWidth / 2);
+      ctx.arc(pts[0].x * w, pts[0].y * h, r, 0, Math.PI * 2);
       ctx.fill();
       return;
     }
+    if (variableWidth && pts.some((pt) => pt.p !== undefined && Math.abs(pt.p - 0.5) > 0.04)) {
+      let prevX = pts[0].x * w;
+      let prevY = pts[0].y * h;
+      for (let i = 1; i < pts.length; i++) {
+        const curX = pts[i].x * w;
+        const curY = pts[i].y * h;
+        const pAvg = ((pts[i - 1].p ?? 0.5) + (pts[i].p ?? 0.5)) * 0.5;
+        ctx.lineWidth = Math.max(0.9, baseLw * (0.5 + pAvg * 1.0));
+        ctx.beginPath();
+        ctx.moveTo(prevX, prevY);
+        ctx.lineTo(curX, curY);
+        ctx.stroke();
+        prevX = curX;
+        prevY = curY;
+      }
+      return;
+    }
+    ctx.beginPath();
     ctx.moveTo(pts[0].x * w, pts[0].y * h);
     for (let i = 1; i < pts.length - 1; i++) {
       const mx = ((pts[i].x + pts[i + 1].x) * 0.5) * w;
@@ -236,7 +255,7 @@
           ctx.strokeStyle = ann.color || '#0284C7';
           ctx.fillStyle = ann.color || '#0284C7';
           ctx.lineWidth = pxWidth;
-          renderSmoothPath(ctx, ann.points, w, h);
+          renderSmoothPath(ctx, ann.points, w, h, !!ann.isPen, pxWidth);
         } else if (ann.tool === 'line' || ann.tool === 'arrow') {
           ctx.globalAlpha = ann.opacity ?? 1;
           ctx.strokeStyle = ann.color || '#DC2626';
@@ -379,6 +398,24 @@
     return ta;
   }
 
+  // Global touch counter so two-finger pinch-zoom ALWAYS aborts stray single-finger ink
+  const globalActiveTouches = new Set();
+  const activeInkCancelers = new Set();
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch') return;
+      globalActiveTouches.add(e.pointerId);
+      if (globalActiveTouches.size >= 2) {
+        for (const cancelFn of activeInkCancelers) cancelFn();
+      }
+    }, { capture: true, passive: true });
+    const dropTouch = (e) => {
+      if (e.pointerType === 'touch') globalActiveTouches.delete(e.pointerId);
+    };
+    window.addEventListener('pointerup', dropTouch, { capture: true, passive: true });
+    window.addEventListener('pointercancel', dropTouch, { capture: true, passive: true });
+  }
+
   /**
    * Bind an interactive ink canvas to an annotation array getter/setter.
    */
@@ -386,11 +423,13 @@
     canvas.style.touchAction = 'none';
     const ctx = canvas.getContext('2d');
     let drawing = false;
+    let activeTool = 'pen';
     let activeAnn = null;
     let erasedSnapshot = null;
+    let touchErasePending = null;
+    let penRightState = null;
     let hoverPt = null;
     let activePointerId = null;
-    const activeTouches = new Set();
 
     const getState = opts.getToolState;
     const getList = opts.getAnnotations;
@@ -398,13 +437,28 @@
     const onCommit = opts.onCommit || (() => {});
     const onBeforeMutate = opts.onBeforeMutate || (() => {});
     const getSourceCanvas = opts.getSourceCanvas || (() => null);
+    const getScrollContainer = opts.getScrollContainer || (() => canvas.closest('.pdf-viewport, .img-stage'));
+    const onPenContextMenu = opts.onPenContextMenu || null;
+
+    const abortActiveTouch = () => {
+      if (!drawing) return;
+      drawing = false;
+      activeAnn = null;
+      erasedSnapshot = null;
+      touchErasePending = null;
+      activePointerId = null;
+      redraw();
+    };
+    activeInkCancelers.add(abortActiveTouch);
 
     const redraw = () => {
       if (!canvas.width || !canvas.height) return;
       const ts = getState();
-      const isEraser = ts && (ts.tool === 'eraser-stroke' || ts.tool === 'eraser-partial');
-      const eraserCursor = (isEraser && hoverPt)
-        ? { x: hoverPt.x, y: hoverPt.y, radius: getEraserRadius(ts), mode: ts.tool }
+      const isEraserMode = (drawing && (activeTool === 'eraser-stroke' || activeTool === 'eraser-partial'))
+        || (ts && (ts.tool === 'eraser-stroke' || ts.tool === 'eraser-partial'));
+      const modeName = drawing && (activeTool === 'eraser-stroke' || activeTool === 'eraser-partial') ? activeTool : ts?.tool;
+      const eraserCursor = (isEraserMode && hoverPt)
+        ? { x: hoverPt.x, y: hoverPt.y, radius: getEraserRadius(ts), mode: modeName }
         : null;
       const list = activeAnn ? [...getList(), activeAnn] : getList();
       drawAnnotations(ctx, list, canvas.width, canvas.height, {
@@ -434,31 +488,69 @@
       };
     };
 
+    canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
+
+    const runEraserAt = (mode, pt, radius) => {
+      const cur = getList();
+      const next = mode === 'eraser-stroke'
+        ? cur.filter((a) => !hitTestAnnotation(a, pt.x, pt.y, radius))
+        : cur.flatMap((a) => splitStrokeByEraser(a, pt.x, pt.y, radius));
+      if (next.length !== cur.length || JSON.stringify(next) !== JSON.stringify(cur)) {
+        if (erasedSnapshot) { onBeforeMutate(); erasedSnapshot = null; }
+        setList(next);
+        return true;
+      }
+      return false;
+    };
+
     canvas.addEventListener('pointerdown', (ev) => {
       const ts = getState();
       if (!ts || ts.tool === 'pan' || ts.tool === 'crop') return;
-      if (ev.button && ev.button !== 0) return;
 
-      // Palm rejection & multi-touch scroll/pinch guard
+      // Wacom / ThinkPad Yoga / Surface / S-Pen barrel buttons
+      const isPen = ev.pointerType === 'pen';
+      const isPenEraser = isPen && (((ev.buttons || 0) & 32) !== 0 || ev.button === 5);
+      const isPenRight = isPen && (((ev.buttons || 0) & 2) !== 0 || ev.button === 2);
+      const isMiddlePan = ev.button === 1;
+
+      if (isPenRight || isMiddlePan) {
+        ev.preventDefault();
+        try { canvas.setPointerCapture(ev.pointerId); } catch (_) {}
+        const sc = getScrollContainer();
+        penRightState = {
+          pointerId: ev.pointerId,
+          startX: ev.clientX,
+          startY: ev.clientY,
+          lastX: ev.clientX,
+          lastY: ev.clientY,
+          startTime: performance.now(),
+          moved: false,
+          isPenRight,
+          scrollEl: sc
+        };
+        return;
+      }
+
+      if (!isPenEraser && ev.button && ev.button !== 0) return;
+
+      // Palm rejection, edge-swipe guard & multi-touch pinch guard
       if (ev.pointerType === 'touch') {
+        if (ev.clientX <= 24 || ev.clientX >= window.innerWidth - 24) return;
         if (ts.palmReject || isPalmTouch(ev)) return;
-        activeTouches.add(ev.pointerId);
-        if (activeTouches.size >= 2) {
-          if (drawing || activeAnn) {
-            drawing = false;
-            activeAnn = null;
-            activePointerId = null;
-            redraw();
-          }
+        if (globalActiveTouches.size >= 2) {
+          abortActiveTouch();
           return;
         }
-      } else if (ev.pointerType === 'pen') {
+      } else if (isPen) {
         ev.preventDefault();
       }
 
+      const effectiveTool = isPenEraser
+        ? (ts.tool === 'eraser-stroke' ? 'eraser-stroke' : 'eraser-partial')
+        : ts.tool;
       const pt = toNorm(ev);
 
-      if (ts.tool === 'text') {
+      if (effectiveTool === 'text') {
         ev.preventDefault();
         openInlineTextEditor(canvas, pt, ts, (ann) => {
           onBeforeMutate();
@@ -471,35 +563,33 @@
 
       try { canvas.setPointerCapture(ev.pointerId); } catch (_) {}
       drawing = true;
+      activeTool = effectiveTool;
       activePointerId = ev.pointerId;
       hoverPt = pt;
 
-      if (ts.tool === 'eraser-stroke' || ts.tool === 'eraser-partial') {
+      if (effectiveTool === 'eraser-stroke' || effectiveTool === 'eraser-partial') {
         erasedSnapshot = getList().slice();
-        const radius = getEraserRadius(ts);
-        const cur = getList();
-        const next = ts.tool === 'eraser-stroke'
-          ? cur.filter((a) => !hitTestAnnotation(a, pt.x, pt.y, radius))
-          : cur.flatMap((a) => splitStrokeByEraser(a, pt.x, pt.y, radius));
-        if (next.length !== cur.length || JSON.stringify(next) !== JSON.stringify(cur)) {
-          onBeforeMutate();
-          setList(next);
-          erasedSnapshot = null;
+        if (ev.pointerType === 'touch') {
+          // Defer touch erasing until dragged past 6px so 2-finger pinch never erases strokes
+          touchErasePending = { x: ev.clientX, y: ev.clientY, pt, mode: effectiveTool };
+        } else {
+          runEraserAt(effectiveTool, pt, getEraserRadius(ts));
         }
         redraw();
         return;
       }
 
-      if (ts.tool === 'line' || ts.tool === 'arrow' || ts.tool === 'rect' || ts.tool === 'ellipse') {
-        activeAnn = { id: uid(), tool: ts.tool, color: ts.color, width: ts.width, opacity: ts.opacity ?? 1, x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
+      if (effectiveTool === 'line' || effectiveTool === 'arrow' || effectiveTool === 'rect' || effectiveTool === 'ellipse') {
+        activeAnn = { id: uid(), tool: effectiveTool, color: ts.color, width: ts.width, opacity: ts.opacity ?? 1, x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
       } else {
         activeAnn = {
           id: uid(),
-          tool: ts.tool,
+          tool: effectiveTool,
+          isPen: isPen && effectiveTool === 'pen',
           color: ts.color,
-          width: ts.tool === 'mosaic' ? Math.max(0.024, ts.width * 6) : ts.width,
+          width: effectiveTool === 'mosaic' ? Math.max(0.024, ts.width * 6) : ts.width,
           blockSize: 12,
-          opacity: ts.tool === 'highlighter' ? Math.min(0.55, (ts.opacity ?? 1) * 0.42) : (ts.opacity ?? 1),
+          opacity: effectiveTool === 'highlighter' ? Math.min(0.55, (ts.opacity ?? 1) * 0.42) : (ts.opacity ?? 1),
           points: [pt]
         };
       }
@@ -507,9 +597,28 @@
     });
 
     canvas.addEventListener('pointermove', (ev) => {
+      if (penRightState && ev.pointerId === penRightState.pointerId) {
+        const dx = ev.clientX - penRightState.lastX;
+        const dy = ev.clientY - penRightState.lastY;
+        penRightState.lastX = ev.clientX;
+        penRightState.lastY = ev.clientY;
+        if (Math.hypot(ev.clientX - penRightState.startX, ev.clientY - penRightState.startY) > 6) {
+          penRightState.moved = true;
+        }
+        if (penRightState.moved && penRightState.scrollEl) {
+          penRightState.scrollEl.scrollLeft -= dx;
+          penRightState.scrollEl.scrollTop -= dy;
+        }
+        return;
+      }
+
       const ts = getState();
       if (!ts) return;
-      const isEraser = ts.tool === 'eraser-stroke' || ts.tool === 'eraser-partial';
+      if (ev.pointerType === 'touch' && globalActiveTouches.size >= 2) {
+        abortActiveTouch();
+        return;
+      }
+      const isEraser = (drawing ? activeTool : ts.tool) === 'eraser-stroke' || (drawing ? activeTool : ts.tool) === 'eraser-partial';
 
       if (!drawing) {
         if (isEraser && ev.pointerType !== 'touch') {
@@ -524,17 +633,15 @@
 
       if (isEraser) {
         const radius = getEraserRadius(ts);
+        if (touchErasePending) {
+          if (Math.hypot(ev.clientX - touchErasePending.x, ev.clientY - touchErasePending.y) < 6) return;
+          runEraserAt(touchErasePending.mode, touchErasePending.pt, radius);
+          touchErasePending = null;
+        }
         for (const ce of events) {
           const pt = toNorm(ce);
           hoverPt = pt;
-          const cur = getList();
-          const next = ts.tool === 'eraser-stroke'
-            ? cur.filter((a) => !hitTestAnnotation(a, pt.x, pt.y, radius))
-            : cur.flatMap((a) => splitStrokeByEraser(a, pt.x, pt.y, radius));
-          if (next.length !== cur.length || JSON.stringify(next) !== JSON.stringify(cur)) {
-            if (erasedSnapshot) { onBeforeMutate(); erasedSnapshot = null; }
-            setList(next);
-          }
+          runEraserAt(activeTool, pt, radius);
         }
         redraw();
         return;
@@ -568,16 +675,25 @@
     });
 
     const end = (ev) => {
-      if (ev && ev.pointerType === 'touch') activeTouches.delete(ev.pointerId);
+      if (penRightState && (!ev || ev.pointerId === penRightState.pointerId)) {
+        const st = penRightState;
+        penRightState = null;
+        if (st.isPenRight && !st.moved && performance.now() - st.startTime < 350 && typeof onPenContextMenu === 'function') {
+          onPenContextMenu(st.lastX, st.lastY);
+        }
+        return;
+      }
       if (activePointerId !== null && ev && ev.pointerId !== activePointerId) return;
       if (!drawing) return;
+      const modeUsed = activeTool;
       drawing = false;
       activePointerId = null;
-      const ts = getState();
-      if (ts && (ts.tool === 'eraser-stroke' || ts.tool === 'eraser-partial')) {
+      if (modeUsed === 'eraser-stroke' || modeUsed === 'eraser-partial') {
+        const didCommit = !erasedSnapshot;
         erasedSnapshot = null;
+        touchErasePending = null;
         redraw();
-        onCommit();
+        if (didCommit) onCommit();
         return;
       }
       if (activeAnn) {
@@ -592,7 +708,7 @@
     canvas.addEventListener('pointerup', end);
     canvas.addEventListener('pointercancel', end);
 
-    return { redraw, setInteractive };
+    return { redraw, setInteractive, destroy: () => activeInkCancelers.delete(abortActiveTouch) };
   }
 
   const api = { uid, hitTestAnnotation, splitStrokeByEraser, drawAnnotations, openInlineTextEditor, attachInkLayer };
