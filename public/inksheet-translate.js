@@ -256,24 +256,70 @@
     return arr.map((s) => String(s ?? ''));
   }
 
+  const BROWSER_SEP = '\n[[INK_T_SEP]]\n';
+
+  async function browserGoogleGtx(texts, targetLang, sourceLang) {
+    const nonEmpty = texts.map((t, i) => ({ i, text: String(t ?? '').trim() })).filter((x) => x.text);
+    const out = new Array(texts.length).fill('');
+    if (!nonEmpty.length) return out;
+    const joined = nonEmpty.map((x) => x.text).join(BROWSER_SEP);
+    const fetchOne = async (q) => {
+      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sourceLang)}&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(q)}`;
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`GTX HTTP ${r.status}`);
+      const d = await r.json();
+      if (!Array.isArray(d) || !Array.isArray(d[0])) throw new Error('GTX bad payload');
+      return d[0].map((s) => (Array.isArray(s) ? String(s[0] || '') : '')).join('');
+    };
+    const tr = await fetchOne(joined);
+    let parts = nonEmpty.length === 1 ? [tr.trim()] : tr.split(/\s*\[\[\s*INK_T_SEP\s*\]\]\s*/i).map((p) => p.trim());
+    if (parts.length !== nonEmpty.length) {
+      parts = await Promise.all(nonEmpty.map((x) => fetchOne(x.text)));
+    }
+    nonEmpty.forEach((x, k) => { out[x.i] = parts[k] ?? x.text; });
+    return out;
+  }
+
+  async function browserMyMemory(texts, targetLang, sourceLang) {
+    const src = sourceLang === 'auto' ? 'en' : sourceLang;
+    const pair = `${src}|${targetLang}`;
+    return await Promise.all(texts.map(async (raw) => {
+      const t = String(raw ?? '').trim();
+      if (!t) return '';
+      const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(t.slice(0, 450))}&langpair=${encodeURIComponent(pair)}`;
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`MyMemory HTTP ${r.status}`);
+      const d = await r.json();
+      if (typeof d?.responseData?.translatedText !== 'string') throw new Error('MyMemory bad payload');
+      return d.responseData.translatedText;
+    }));
+  }
+
   async function translateTexts(texts, targetLang = 'zh-CN', sourceLang = 'auto') {
     if (!texts.length) return [];
     const cfg = getApiConfig();
     if (cfg.baseUrl && cfg.apiKey) {
       return await translateWithOpenAI(texts, targetLang, cfg);
     }
-    const res = await fetch('./api/translate', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ texts, source: sourceLang, target: targetLang })
-    });
-    if (!res.ok) {
-      const errBody = await res.json().catch(() => ({}));
-      throw new Error(errBody.error || `HTTP ${res.status}`);
+    // 1. Try built-in same-origin proxy first
+    try {
+      const res = await fetch('./api/translate', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ texts, source: sourceLang, target: targetLang })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.translations)) return data.translations;
+      }
+    } catch (_) {}
+
+    // 2. Seamless browser-direct CORS fallback (Google GTX -> MyMemory)
+    try {
+      return await browserGoogleGtx(texts, targetLang, sourceLang);
+    } catch (_) {
+      return await browserMyMemory(texts, targetLang, sourceLang);
     }
-    const data = await res.json();
-    if (!Array.isArray(data.translations)) throw new Error('Invalid translation response');
-    return data.translations;
   }
 
   async function translateBlocks(blocks, targetLang = 'zh-CN', sourceLang = 'auto') {
