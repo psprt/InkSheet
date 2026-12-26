@@ -85,7 +85,7 @@
 
       drop_title: '松开导入文件',
       drop_sub: '多份 PDF 自动合并 · 多张图片转 PDF',
-      inline_ph: '输入文字…',
+      inline_ph: '输入文字...',
 
       // Popover
       pop_colors: '预设与自定义色',
@@ -227,8 +227,8 @@
       trans_api_toggle: '自定义 API（可选）',
       trans_api_save: '保存配置',
       trans_api_saved: '已保存翻译接口配置',
-      t_trans_busy: '正在翻译 {cur}/{total}…',
-      t_trans_ocr: '正在识别文字 ({p}%)…',
+      t_trans_busy: '正在翻译 {cur}/{total}...',
+      t_trans_ocr: '正在识别文字 ({p}%)...',
       t_trans_done: '翻译完成（{n} 段）',
       t_trans_empty: '未检测到可翻译文字',
       t_trans_baked: '已将译文烘焙到文档',
@@ -242,7 +242,7 @@
       office_import_sec: '导入 Office 转为 PDF',
       office_import_btn: '选择 .docx / .xlsx / .pptx / .csv / .md / .txt',
       office_import_hint: '也可直接拖入画布自动转换并进入编辑',
-      t_office_busy: '正在转换…',
+      t_office_busy: '正在转换...',
       t_office_done: '已导出 {name}',
       t_office_imported: '已转换并打开 {name}'
     },
@@ -323,7 +323,7 @@
 
       drop_title: 'Drop to open',
       drop_sub: 'Multi-PDF merges · Multi-image → PDF',
-      inline_ph: 'Type text…',
+      inline_ph: 'Type text...',
 
       pop_colors: 'Colors & Custom',
       pop_save: '+ Save',
@@ -462,8 +462,8 @@
       trans_api_toggle: 'Custom API (Optional)',
       trans_api_save: 'Save API',
       trans_api_saved: 'Translation API saved',
-      t_trans_busy: 'Translating {cur}/{total}…',
-      t_trans_ocr: 'OCR recognizing ({p}%)…',
+      t_trans_busy: 'Translating {cur}/{total}...',
+      t_trans_ocr: 'OCR recognizing ({p}%)...',
       t_trans_done: 'Translated ({n} blocks)',
       t_trans_empty: 'No text detected',
       t_trans_baked: 'Baked translations into doc',
@@ -477,7 +477,7 @@
       office_import_sec: 'Convert Office to PDF',
       office_import_btn: 'Open .docx / .xlsx / .pptx / .csv / .md / .txt',
       office_import_hint: 'Or drop files onto canvas to auto-convert',
-      t_office_busy: 'Converting…',
+      t_office_busy: 'Converting...',
       t_office_done: 'Exported {name}',
       t_office_imported: 'Converted & opened {name}'
     }

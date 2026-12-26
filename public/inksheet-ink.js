@@ -349,7 +349,7 @@
     const ta = document.createElement('textarea');
     ta.className = 'ink-inline-text';
     ta.rows = 1;
-    ta.placeholder = (global.InksheetI18n && global.InksheetI18n.t('inline_ph')) || '输入文字…';
+    ta.placeholder = (global.InksheetI18n && global.InksheetI18n.t('inline_ph')) || '输入文字...';
     ta.style.left = `${Math.min(82, pt.x * 100)}%`;
     ta.style.top = `${Math.max(0, Math.min(88, pt.y * 100))}%`;
     ta.style.color = ts.color || '#DC2626';

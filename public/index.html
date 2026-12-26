@@ -109,7 +109,7 @@
     .status-chip:not(.has-doc) { padding: 0 11px; }
     #status-left {
       min-width: 0; flex: 0 1 auto; max-width: 240px;
-      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      overflow: hidden; text-overflow: clip; white-space: nowrap;
     }
     .status-meta {
       flex-shrink: 0; white-space: nowrap; opacity: 0.78;
@@ -1317,25 +1317,76 @@
         }
       });
 
+      let _measureCtx = null;
+      function fitAsciiEllipsis(text, el, maxPx) {
+        const s = String(text || '');
+        if (!s || !maxPx || maxPx <= 0) return s;
+        if (!_measureCtx) _measureCtx = document.createElement('canvas').getContext('2d');
+        const cs = getComputedStyle(el);
+        _measureCtx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        if (_measureCtx.measureText(s).width <= maxPx) return s;
+        const dots = '...';
+        if (_measureCtx.measureText(dots).width >= maxPx) return dots;
+        let lo = 1, hi = s.length - 1, best = dots;
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1;
+          const cand = s.slice(0, mid).trimEnd() + dots;
+          if (_measureCtx.measureText(cand).width <= maxPx) {
+            best = cand;
+            lo = mid + 1;
+          } else {
+            hi = mid - 1;
+          }
+        }
+        return best;
+      }
+
       function renderStatusChip() {
         const chip = $('status-chip');
         const nameEl = $('status-left');
         const metaEl = $('status-meta');
+        const pillEl = $('doc-pill');
+        const closeEl = $('btn-close-doc');
+        let rawName = '';
         if (mode === 'pdf' && lastPdfStats) {
-          nameEl.textContent = lastPdfStats.fileName;
+          rawName = lastPdfStats.fileName || '';
           metaEl.textContent = t('status_pdf_meta', { pages: lastPdfStats.pageCount, ink: lastPdfStats.inkCount });
-          chip.setAttribute('title', lastPdfStats.fileName);
+          chip.setAttribute('title', rawName);
         } else if (mode === 'image' && imgEditor.baseCanvas.width) {
           const info = imgEditor.getInfo();
-          nameEl.textContent = info.fileName;
+          rawName = info.fileName || '';
           metaEl.textContent = t('status_img_meta', { w: info.width, h: info.height, ink: info.inkCount });
-          chip.setAttribute('title', info.fileName);
+          chip.setAttribute('title', rawName);
         } else {
           nameEl.textContent = t('status_ready');
           metaEl.textContent = '';
           chip.removeAttribute('title');
+          return;
         }
+        const metaVisible = getComputedStyle(metaEl).display !== 'none';
+        const usedW = (pillEl.offsetWidth || 0)
+          + (metaVisible ? (metaEl.offsetWidth || 0) : 0)
+          + (closeEl.offsetWidth || 0);
+        let availPx;
+        if (window.innerWidth > 680) {
+          const maxCenter = Math.min(460, Math.max(160, window.innerWidth - 500));
+          availPx = Math.min(240, Math.max(56, maxCenter - usedW - 28));
+        } else {
+          const centerEl = chip.parentElement;
+          const centerW = (centerEl && centerEl.clientWidth) ? centerEl.clientWidth : Math.max(120, window.innerWidth - 200);
+          availPx = Math.max(48, centerW - usedW - 20);
+        }
+        nameEl.textContent = fitAsciiEllipsis(rawName, nameEl, availPx);
       }
+
+      let _statusResizeRaf = 0;
+      window.addEventListener('resize', () => {
+        if (_statusResizeRaf) return;
+        _statusResizeRaf = requestAnimationFrame(() => {
+          _statusResizeRaf = 0;
+          renderStatusChip();
+        });
+      });
 
       /* Mode Router ('empty' | 'pdf' | 'image') */
       function setMode(m) {
