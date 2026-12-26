@@ -153,7 +153,74 @@
     return { entries: out, hasDirectories };
   }
 
-  const api = { crc32, buildZipBlob, collectDroppedEntries };
+  /**
+   * Parse a ZIP archive (Uint8Array | ArrayBuffer) into Map<normalizedPath, Uint8Array>
+   * Supports STORE (0) and DEFLATE (8) via native DecompressionStream('deflate-raw').
+   */
+  async function parseZip(input) {
+    const u8 = input instanceof Uint8Array
+      ? input
+      : (input instanceof ArrayBuffer ? new Uint8Array(input) : new Uint8Array(input));
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    const dec = new TextDecoder('utf-8');
+    const files = new Map();
+
+    // Locate End of Central Directory (PK\x05\x06) searching backwards
+    const minOff = Math.max(0, u8.byteLength - 65557);
+    let eocdOff = -1;
+    for (let i = u8.byteLength - 22; i >= minOff; i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { eocdOff = i; break; }
+    }
+    if (eocdOff < 0) throw new Error('Invalid ZIP: EOCD not found');
+
+    const totalEntries = dv.getUint16(eocdOff + 10, true);
+    const cdOffset = dv.getUint32(eocdOff + 16, true);
+    let pos = cdOffset;
+
+    const inflateRaw = async (slice) => {
+      if (typeof DecompressionStream === 'undefined') {
+        throw new Error('DecompressionStream unavailable for deflated ZIP entry');
+      }
+      const ds = new DecompressionStream('deflate-raw');
+      const writer = ds.writable.getWriter();
+      writer.write(slice);
+      writer.close();
+      const resp = new Response(ds.readable);
+      return new Uint8Array(await resp.arrayBuffer());
+    };
+
+    for (let i = 0; i < totalEntries && pos + 46 <= u8.byteLength; i++) {
+      if (dv.getUint32(pos, true) !== 0x02014b50) break;
+      const method = dv.getUint16(pos + 10, true);
+      const compSize = dv.getUint32(pos + 20, true);
+      const nameLen = dv.getUint16(pos + 28, true);
+      const extraLen = dv.getUint16(pos + 30, true);
+      const commentLen = dv.getUint16(pos + 32, true);
+      const lfhOff = dv.getUint32(pos + 42, true);
+      const rawName = dec.decode(u8.subarray(pos + 46, pos + 46 + nameLen));
+      pos += 46 + nameLen + extraLen + commentLen;
+
+      const cleanPath = rawName.replace(/\\/g, '/').replace(/^\/+/, '');
+      if (!cleanPath || cleanPath.endsWith('/')) continue;
+      if (lfhOff + 30 > u8.byteLength || dv.getUint32(lfhOff, true) !== 0x04034b50) continue;
+
+      const lfNameLen = dv.getUint16(lfhOff + 26, true);
+      const lfExtraLen = dv.getUint16(lfhOff + 28, true);
+      const dataStart = lfhOff + 30 + lfNameLen + lfExtraLen;
+      const compSlice = u8.subarray(dataStart, dataStart + compSize);
+
+      if (method === 0) {
+        files.set(cleanPath, compSlice.slice());
+      } else if (method === 8) {
+        files.set(cleanPath, await inflateRaw(compSlice));
+      } else {
+        throw new Error(`Unsupported ZIP compression method: ${method} (${cleanPath})`);
+      }
+    }
+    return files;
+  }
+
+  const api = { crc32, buildZipBlob, parseZip, collectDroppedEntries };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.InksheetZip = api;
 })(typeof window !== 'undefined' ? window : globalThis);

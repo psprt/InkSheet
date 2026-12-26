@@ -98,6 +98,28 @@
       this.onToast = opts.onToast || (() => {});
       this.onMutate = opts.onMutate || (() => {});
       this.onPenContextMenu = opts.onPenContextMenu || null;
+      this.onCropChange = opts.onCropChange || (() => {});
+
+      this.pdfjsLib = null;
+      this.pdfDoc = null;
+      this.sourceBytes = null;
+      this.fileName = 'document.pdf';
+      this.zoom = 1.15;
+      this.maxLive = MAX_LIVE_CANVASES;
+      this.copiedPage = null;
+
+      // Crop state (normalized [0..1] on active page)
+      this.cropActive = false;
+      this.crop = { x: 0.08, y: 0.08, w: 0.84, h: 0.84 };
+      this._cropOverlayEl = null;
+
+      // Translation overlay state (pageId -> translated block array)
+      this.transMap = new Map();
+      this.transMode = 'bilingual';
+
+      // Smooth in-place zoom state
+      this._zoomRenderTimer = 0;
+      this._zoomGen = 0;
 
       this.pdfjsLib = null;
       this.pdfDoc = null;
@@ -132,13 +154,42 @@
       return this.pdfjsLib;
     }
 
-    _pushUndo() {
-      const snap = {};
-      for (const p of this.pages) {
-        snap[p.id] = JSON.parse(JSON.stringify(p.annotations || []));
+    _clonePagesMeta() {
+      return this.pages.map((p) => ({
+        id: p.id,
+        srcIndex: p.srcIndex,
+        widthPt: p.widthPt,
+        heightPt: p.heightPt,
+        rotation: p.rotation || 0,
+        annotations: JSON.parse(JSON.stringify(p.annotations || [])),
+        thumbUrl: null
+      }));
+    }
+
+    _pruneStructuralSnapshots(stack) {
+      let n = 0;
+      for (let i = stack.length - 1; i >= 0; i--) {
+        if (stack[i] && stack[i].type === 'structural') {
+          n++;
+          if (n > 5) stack.splice(i, 1);
+        }
       }
-      this.undoStack.push(snap);
+    }
+
+    _pushUndo() {
+      this.undoStack.push({ type: 'ink', snap: this._currentUndoSnap() });
       if (this.undoStack.length > 40) this.undoStack.shift();
+      this.redoStack = [];
+    }
+
+    _pushStructuralUndo() {
+      this.undoStack.push({
+        type: 'structural',
+        sourceBytes: this.sourceBytes ? this.sourceBytes.slice() : null,
+        pages: this._clonePagesMeta(),
+        activePageIdx: this.activePageIdx
+      });
+      this._pruneStructuralSnapshots(this.undoStack);
       this.redoStack = [];
     }
 
@@ -148,6 +199,30 @@
         snap[p.id] = JSON.parse(JSON.stringify(p.annotations || []));
       }
       return snap;
+    }
+
+    async _restoreStructuralSnap(entry) {
+      if (!entry || !entry.sourceBytes) return;
+      const lib = await this.ensurePdfJs();
+      await this.destroyDoc();
+      this.sourceBytes = entry.sourceBytes.slice();
+      this.pdfDoc = await lib.getDocument({ data: this.sourceBytes.slice() }).promise;
+      this.pages = entry.pages.map((p) => ({
+        id: p.id,
+        srcIndex: p.srcIndex,
+        widthPt: p.widthPt,
+        heightPt: p.heightPt,
+        rotation: p.rotation || 0,
+        annotations: JSON.parse(JSON.stringify(p.annotations || [])),
+        thumbUrl: null
+      }));
+      this.activePageIdx = Math.max(0, Math.min(this.pages.length - 1, entry.activePageIdx || 0));
+      this._bindScrollTracker();
+      this.renderLayout();
+      this.renderThumbs();
+      this._emitStats();
+      this._queueThumbGeneration();
+      this.onMutate();
     }
 
     _applyUndoSnap(snap) {
@@ -165,15 +240,39 @@
 
     undo() {
       if (!this.undoStack.length) return false;
-      this.redoStack.push(this._currentUndoSnap());
-      this._applyUndoSnap(this.undoStack.pop());
+      const entry = this.undoStack.pop();
+      if (entry && entry.type === 'structural') {
+        this.redoStack.push({
+          type: 'structural',
+          sourceBytes: this.sourceBytes ? this.sourceBytes.slice() : null,
+          pages: this._clonePagesMeta(),
+          activePageIdx: this.activePageIdx
+        });
+        this._pruneStructuralSnapshots(this.redoStack);
+        this._restoreStructuralSnap(entry);
+        return true;
+      }
+      this.redoStack.push({ type: 'ink', snap: this._currentUndoSnap() });
+      this._applyUndoSnap(entry && entry.type === 'ink' ? entry.snap : entry);
       return true;
     }
 
     redo() {
       if (!this.redoStack.length) return false;
-      this.undoStack.push(this._currentUndoSnap());
-      this._applyUndoSnap(this.redoStack.pop());
+      const entry = this.redoStack.pop();
+      if (entry && entry.type === 'structural') {
+        this.undoStack.push({
+          type: 'structural',
+          sourceBytes: this.sourceBytes ? this.sourceBytes.slice() : null,
+          pages: this._clonePagesMeta(),
+          activePageIdx: this.activePageIdx
+        });
+        this._pruneStructuralSnapshots(this.undoStack);
+        this._restoreStructuralSnap(entry);
+        return true;
+      }
+      this.undoStack.push({ type: 'ink', snap: this._currentUndoSnap() });
+      this._applyUndoSnap(entry && entry.type === 'ink' ? entry.snap : entry);
       return true;
     }
 
@@ -185,7 +284,7 @@
 
     syncInteractiveTool() {
       const ts = this.getToolState();
-      const interactive = !ts || ts.tool !== 'pan';
+      const interactive = !this.cropActive && (!ts || ts.tool !== 'pan');
       for (const info of this.liveSlots.values()) {
         if (info.inkCtrl && info.inkCtrl.setInteractive) info.inkCtrl.setInteractive(interactive);
       }
@@ -251,6 +350,10 @@
 
     async destroyDoc() {
       this._thumbToken++;
+      if (this._zoomRenderTimer) { clearTimeout(this._zoomRenderTimer); this._zoomRenderTimer = 0; }
+      this._zoomGen++;
+      this._unmountCropOverlay();
+      this.cropActive = false;
       if (this.observer) { this.observer.disconnect(); this.observer = null; }
       for (const pageId of Array.from(this.liveSlots.keys())) {
         this._evictSlot(pageId, true);
@@ -268,6 +371,7 @@
       this.undoStack = [];
       this.redoStack = [];
       this.sourceBytes = null;
+      this.transMap.clear();
     }
 
     async loadBytes(u8, fileName = 'document.pdf', preserveAnnotations = false) {
@@ -356,15 +460,100 @@
       return true;
     }
 
-    setZoom(nextZoom) {
+    setZoom(nextZoom, anchor = null) {
+      const clamped = Math.max(0.25, Math.min(4.0, Number(nextZoom) || 1));
       const vp = this.viewportEl;
-      const prevRatio = vp && vp.scrollHeight > 0 ? vp.scrollTop / vp.scrollHeight : 0;
-      this.zoom = Math.max(0.25, Math.min(4.0, Number(nextZoom) || 1));
-      this.renderLayout();
-      if (vp && prevRatio > 0) {
-        vp.scrollTop = Math.round(prevRatio * vp.scrollHeight);
+      if (!vp || !this.pages.length || !this.liveSlots.size) {
+        this.zoom = clamped;
+        this._emitStats();
+        return;
       }
+
+      // 1. Capture focal anchor BEFORE resizing slots
+      let focal = null;
+      const vpRect = vp.getBoundingClientRect();
+      if (anchor && anchor.slotId && this.liveSlots.has(anchor.slotId)) {
+        focal = {
+          slotId: anchor.slotId,
+          relX: anchor.relX,
+          relY: anchor.relY,
+          targetClientX: anchor.targetClientX,
+          targetClientY: anchor.targetClientY
+        };
+      } else {
+        const cx = (anchor && typeof anchor.clientX === 'number') ? anchor.clientX : (vpRect.left + vpRect.width * 0.5);
+        const cy = (anchor && typeof anchor.clientY === 'number') ? anchor.clientY : (vpRect.top + vpRect.height * 0.5);
+        let best = null;
+        let bestDist = Infinity;
+        for (const [pageId, info] of this.liveSlots.entries()) {
+          const r = info.slot.getBoundingClientRect();
+          const d = cy >= r.top && cy <= r.bottom ? 0 : Math.min(Math.abs(cy - r.top), Math.abs(cy - r.bottom));
+          if (d < bestDist) { bestDist = d; best = { pageId, r }; }
+        }
+        if (best && best.r.width > 0 && best.r.height > 0) {
+          focal = {
+            slotId: best.pageId,
+            relX: (cx - best.r.left) / best.r.width,
+            relY: (cy - best.r.top) / best.r.height,
+            targetClientX: cx,
+            targetClientY: cy
+          };
+        }
+      }
+
+      // 2. Resize all slots IN PLACE — existing canvases remain painted (ZERO flash!)
+      this.zoom = clamped;
+      for (const p of this.pages) {
+        const info = this.liveSlots.get(p.id);
+        if (!info) continue;
+        const effW = (p.rotation % 180 === 0) ? p.widthPt : p.heightPt;
+        const effH = (p.rotation % 180 === 0) ? p.heightPt : p.widthPt;
+        info.slot.style.width = `${Math.round(effW * this.zoom)}px`;
+        info.slot.style.height = `${Math.round(effH * this.zoom)}px`;
+      }
+
+      // 3. Synchronously restore focal scroll position
+      if (focal) {
+        const info = this.liveSlots.get(focal.slotId);
+        if (info) {
+          const nr = info.slot.getBoundingClientRect();
+          const curX = nr.left + focal.relX * nr.width;
+          const curY = nr.top + focal.relY * nr.height;
+          vp.scrollLeft += curX - focal.targetClientX;
+          vp.scrollTop += curY - focal.targetClientY;
+        }
+      }
+
+      if (this.cropActive) this._syncCropOverlay();
       this._emitStats();
+      this._scheduleCrispRerender(anchor && anchor.immediate ? 16 : 110);
+    }
+
+    _scheduleCrispRerender(delayMs = 110) {
+      if (this._zoomRenderTimer) clearTimeout(this._zoomRenderTimer);
+      const gen = ++this._zoomGen;
+      this._zoomRenderTimer = setTimeout(() => {
+        this._zoomRenderTimer = 0;
+        this._rerenderVisibleSlots(gen);
+      }, delayMs);
+    }
+
+    _rerenderVisibleSlots(gen) {
+      if (gen !== this._zoomGen || !this.viewportEl) return;
+      const vpRect = this.viewportEl.getBoundingClientRect();
+      const margin = 320;
+      const visibleIds = [];
+      for (const p of this.pages) {
+        const info = this.liveSlots.get(p.id);
+        if (!info) continue;
+        const r = info.slot.getBoundingClientRect();
+        if (r.bottom >= vpRect.top - margin && r.top <= vpRect.bottom + margin) {
+          visibleIds.push(p.id);
+        }
+      }
+      for (const pageId of visibleIds) {
+        this._renderPageById(pageId, true, gen);
+      }
     }
 
     fitWidth() {
@@ -372,7 +561,7 @@
       const avail = Math.max(280, (this.viewportEl.clientWidth || 720) - 48);
       const p = this.pages[this.activePageIdx] || this.pages[0];
       const effW = (p.rotation % 180 === 0) ? p.widthPt : p.heightPt;
-      this.setZoom(Math.min(2.2, avail / effW));
+      this.setZoom(Math.min(2.2, avail / effW), { immediate: true });
     }
 
     jumpToPage(pageNum1Based) {
@@ -441,6 +630,13 @@
         slot.appendChild(pdfCanvas);
         slot.appendChild(inkCanvas);
         slot.appendChild(badge);
+        slot.addEventListener('pointerdown', () => {
+          if (this.cropActive && this.activePageIdx !== idx) {
+            this.activePageIdx = idx;
+            this._mountCropOverlay();
+            this._emitStats();
+          }
+        }, true);
         inner.appendChild(slot);
 
         const inkCtrl = InksheetInk.attachInkLayer(inkCanvas, {
@@ -453,11 +649,15 @@
           onCommit: () => { this.renderThumbs(); this._emitStats(); this.onMutate(); }
         });
 
-        this.liveSlots.set(p.id, { slot, pdfCanvas, inkCanvas, renderTask: null, inkCtrl, rendered: false });
+        this.liveSlots.set(p.id, { slot, pdfCanvas, inkCanvas, renderTask: null, inkCtrl, rendered: false, renderedZoom: 0 });
         this.observer.observe(slot);
+        if (global.InksheetTranslate && this.transMap.has(p.id)) {
+          global.InksheetTranslate.renderOverlayElement(slot, this.transMap.get(p.id), this.transMode);
+        }
       });
 
       this.syncInteractiveTool();
+      if (this.cropActive) this._mountCropOverlay();
 
       // Eagerly render first 2 visible pages so initial paint is instant
       for (let i = 0; i < Math.min(2, this.pages.length); i++) {
@@ -491,50 +691,108 @@
       if (remove) this.liveSlots.delete(pageId);
     }
 
-    async _renderPageById(pageId) {
+    async _renderPageById(pageId, forceRefresh = false, zoomGen = this._zoomGen) {
       const pageIdx = this.pages.findIndex((p) => p.id === pageId);
       if (pageIdx < 0) return;
       const p = this.pages[pageIdx];
       const info = this.liveSlots.get(pageId);
       if (!info) return;
       this._touchLru(pageId);
-      if (info.rendered) { this._emitStats(); return; }
+      if (info.rendered && !forceRefresh) { this._emitStats(); return; }
+      if (info.rendered && forceRefresh && Math.abs((info.renderedZoom || 0) - this.zoom) < 0.015) {
+        return;
+      }
 
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const effW = (p.rotation % 180 === 0) ? p.widthPt : p.heightPt;
       const effH = (p.rotation % 180 === 0) ? p.heightPt : p.widthPt;
       const cssW = Math.round(effW * this.zoom);
       const cssH = Math.round(effH * this.zoom);
+      const targetW = Math.max(16, Math.round(cssW * dpr));
+      const targetH = Math.max(16, Math.round(cssH * dpr));
 
-      info.pdfCanvas.width = Math.round(cssW * dpr);
-      info.pdfCanvas.height = Math.round(cssH * dpr);
-      info.inkCanvas.width = Math.round(cssW * dpr);
-      info.inkCanvas.height = Math.round(cssH * dpr);
-      info.rendered = true;
+      // Cancel any stale in-flight render on this slot
+      if (info.renderTask) {
+        try { info.renderTask.cancel(); } catch (_) {}
+        info.renderTask = null;
+      }
+
+      const hasPainted = info.pdfCanvas.width > 0 && info.pdfCanvas.height > 0;
+      const useDoubleBuffer = forceRefresh && hasPainted;
 
       if (p.srcIndex < 0) {
+        info.pdfCanvas.width = targetW;
+        info.pdfCanvas.height = targetH;
         const ctx = info.pdfCanvas.getContext('2d');
         ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, info.pdfCanvas.width, info.pdfCanvas.height);
+        ctx.fillRect(0, 0, targetW, targetH);
+        info.inkCanvas.width = targetW;
+        info.inkCanvas.height = targetH;
+        info.rendered = true;
+        info.renderedZoom = this.zoom;
         info.inkCtrl.redraw();
         this._emitStats();
         return;
       }
 
       if (!this.pdfDoc) return;
+
+      let off = null;
+      if (!useDoubleBuffer) {
+        info.pdfCanvas.width = targetW;
+        info.pdfCanvas.height = targetH;
+        info.inkCanvas.width = targetW;
+        info.inkCanvas.height = targetH;
+        const ctx0 = info.pdfCanvas.getContext('2d');
+        ctx0.fillStyle = '#FFFFFF';
+        ctx0.fillRect(0, 0, targetW, targetH);
+        info.rendered = true;
+        info.renderedZoom = this.zoom;
+      } else {
+        off = document.createElement('canvas');
+        off.width = targetW;
+        off.height = targetH;
+        const octx = off.getContext('2d');
+        octx.fillStyle = '#FFFFFF';
+        octx.fillRect(0, 0, targetW, targetH);
+      }
+
       try {
         const pdfPage = await this.pdfDoc.getPage(p.srcIndex + 1);
-        if (!info.rendered) return;
+        if (zoomGen !== this._zoomGen && useDoubleBuffer) {
+          if (off) { off.width = 0; off.height = 0; }
+          return;
+        }
+        if (!this.liveSlots.has(pageId)) {
+          if (off) { off.width = 0; off.height = 0; }
+          return;
+        }
         const vp = pdfPage.getViewport({ scale: this.zoom * dpr, rotation: (pdfPage.rotate + p.rotation) % 360 });
-        const ctx = info.pdfCanvas.getContext('2d');
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, info.pdfCanvas.width, info.pdfCanvas.height);
-        const task = pdfPage.render({ canvasContext: ctx, viewport: vp });
+        const targetCtx = useDoubleBuffer ? off.getContext('2d') : info.pdfCanvas.getContext('2d');
+        const task = pdfPage.render({ canvasContext: targetCtx, viewport: vp });
         info.renderTask = task;
         await task.promise;
         if (info.renderTask === task) info.renderTask = null;
-      } catch (_) {}
-      if (info.rendered) info.inkCtrl.redraw();
+
+        if (useDoubleBuffer) {
+          if (zoomGen !== this._zoomGen || !this.liveSlots.has(pageId)) {
+            off.width = 0; off.height = 0;
+            return;
+          }
+          // Atomic swap — zero white flash!
+          info.pdfCanvas.width = targetW;
+          info.pdfCanvas.height = targetH;
+          info.pdfCanvas.getContext('2d').drawImage(off, 0, 0);
+          off.width = 0; off.height = 0;
+          info.inkCanvas.width = targetW;
+          info.inkCanvas.height = targetH;
+          info.rendered = true;
+          info.renderedZoom = this.zoom;
+        }
+      } catch (_) {
+        if (off) { off.width = 0; off.height = 0; }
+      }
+      if (info.rendered && this.liveSlots.has(pageId)) info.inkCtrl.redraw();
       this._emitStats();
     }
 
@@ -895,6 +1153,372 @@
       return true;
     }
 
+    /* ---------------- Annotation Rect Remapper (for Crop & Unify) ---------------- */
+    _remapAnnotations(annotations, fnX, fnY, scaleW = 1) {
+      if (!Array.isArray(annotations) || !annotations.length) return [];
+      const out = [];
+      for (const ann of annotations) {
+        const copy = JSON.parse(JSON.stringify(ann));
+        if (Array.isArray(copy.points)) {
+          copy.points = copy.points.map((pt) => ({ ...pt, x: fnX(pt.x), y: fnY(pt.y) }));
+        }
+        if (typeof copy.x1 === 'number') {
+          copy.x1 = fnX(copy.x1); copy.y1 = fnY(copy.y1);
+          copy.x2 = fnX(copy.x2); copy.y2 = fnY(copy.y2);
+        }
+        if (typeof copy.x === 'number' && typeof copy.y === 'number') {
+          copy.x = fnX(copy.x); copy.y = fnY(copy.y);
+        }
+        if (typeof copy.width === 'number') copy.width = copy.width * scaleW;
+        if (typeof copy.fontSize === 'number') copy.fontSize = copy.fontSize * scaleW;
+        out.push(copy);
+      }
+      return out;
+    }
+
+    /* ---------------- Free Marquee PDF Page Crop ---------------- */
+    setCropMode(active) {
+      const next = !!active && this.pages.length > 0;
+      this.cropActive = next;
+      this.syncInteractiveTool();
+      if (next) {
+        this.crop = { x: 0.08, y: 0.08, w: 0.84, h: 0.84 };
+        this._mountCropOverlay();
+      } else {
+        this._unmountCropOverlay();
+      }
+      this.onCropChange(this.getCropSummary());
+    }
+
+    resetCropBox() {
+      this.crop = { x: 0.05, y: 0.05, w: 0.9, h: 0.9 };
+      this._syncCropOverlay();
+    }
+
+    getCropSummary() {
+      const p = this.pages[this.activePageIdx];
+      if (!p) return { active: false, page: 0, wMm: 0, hMm: 0 };
+      const effW = (p.rotation % 180 === 0) ? p.widthPt : p.heightPt;
+      const effH = (p.rotation % 180 === 0) ? p.heightPt : p.widthPt;
+      const PT_TO_MM = 25.4 / 72;
+      return {
+        active: this.cropActive,
+        page: this.activePageIdx + 1,
+        wMm: Math.round(this.crop.w * effW * PT_TO_MM),
+        hMm: Math.round(this.crop.h * effH * PT_TO_MM)
+      };
+    }
+
+    _unmountCropOverlay() {
+      if (this._cropOverlayEl) {
+        this._cropOverlayEl.remove();
+        this._cropOverlayEl = null;
+      }
+    }
+
+    _mountCropOverlay() {
+      this._unmountCropOverlay();
+      const p = this.pages[this.activePageIdx];
+      if (!p) return;
+      const info = this.liveSlots.get(p.id);
+      if (!info) return;
+
+      const ov = document.createElement('div');
+      ov.className = 'pdf-crop-overlay';
+      ov.innerHTML = `
+        <div class="crop-box" id="pdf-crop-box">
+          <div class="crop-grid"></div>
+          <div class="crop-handle" data-handle="nw"></div>
+          <div class="crop-handle" data-handle="ne"></div>
+          <div class="crop-handle" data-handle="sw"></div>
+          <div class="crop-handle" data-handle="se"></div>
+          <div class="crop-handle" data-handle="n"></div>
+          <div class="crop-handle" data-handle="s"></div>
+          <div class="crop-handle" data-handle="w"></div>
+          <div class="crop-handle" data-handle="e"></div>
+          <div class="crop-badge" id="pdf-crop-badge">0 × 0 mm</div>
+        </div>`;
+      info.slot.appendChild(ov);
+      this._cropOverlayEl = ov;
+      this._bindPdfCropEvents(ov);
+      this._syncCropOverlay();
+    }
+
+    _syncCropOverlay() {
+      if (!this._cropOverlayEl) return;
+      const box = this._cropOverlayEl.querySelector('#pdf-crop-box');
+      const badge = this._cropOverlayEl.querySelector('#pdf-crop-badge');
+      const c = this.crop;
+      if (box) {
+        box.style.left = `${(c.x * 100).toFixed(3)}%`;
+        box.style.top = `${(c.y * 100).toFixed(3)}%`;
+        box.style.width = `${(c.w * 100).toFixed(3)}%`;
+        box.style.height = `${(c.h * 100).toFixed(3)}%`;
+      }
+      const sum = this.getCropSummary();
+      if (badge) badge.textContent = `${sum.wMm} × ${sum.hMm} mm`;
+      this.onCropChange(sum);
+    }
+
+    _bindPdfCropEvents(ov) {
+      const box = ov.querySelector('#pdf-crop-box');
+      let drag = null;
+
+      // Support dragging handles/box OR drawing a brand new marquee directly on backdrop
+      ov.addEventListener('pointerdown', (e) => {
+        if (e.button === 2) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const rect = ov.getBoundingClientRect();
+        const handle = e.target.dataset?.handle || (e.target.closest('#pdf-crop-box') ? 'move' : 'draw');
+        try { ov.setPointerCapture(e.pointerId); } catch (_) {}
+        const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+        const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
+        drag = {
+          handle,
+          sx: e.clientX,
+          sy: e.clientY,
+          ax: nx,
+          ay: ny,
+          rect,
+          start: { ...this.crop }
+        };
+      });
+      ov.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        e.preventDefault();
+        const dx = (e.clientX - drag.sx) / Math.max(1, drag.rect.width);
+        const dy = (e.clientY - drag.sy) / Math.max(1, drag.rect.height);
+        let { x, y, w, h } = drag.start;
+        const hd = drag.handle;
+        if (hd === 'draw') {
+          const cx = Math.max(0, Math.min(1, (e.clientX - drag.rect.left) / Math.max(1, drag.rect.width)));
+          const cy = Math.max(0, Math.min(1, (e.clientY - drag.rect.top) / Math.max(1, drag.rect.height)));
+          x = Math.min(drag.ax, cx);
+          y = Math.min(drag.ay, cy);
+          w = Math.max(0.04, Math.abs(cx - drag.ax));
+          h = Math.max(0.04, Math.abs(cy - drag.ay));
+          if (x + w > 1) w = 1 - x;
+          if (y + h > 1) h = 1 - y;
+        } else if (hd === 'move') {
+          x = Math.max(0, Math.min(1 - w, x + dx));
+          y = Math.max(0, Math.min(1 - h, y + dy));
+        } else {
+          const right0 = drag.start.x + drag.start.w;
+          const bottom0 = drag.start.y + drag.start.h;
+          if (hd.includes('w')) { const nx = Math.max(0, Math.min(right0 - 0.04, x + dx)); w = right0 - nx; x = nx; }
+          if (hd.includes('e')) { w = Math.max(0.04, Math.min(1 - x, w + dx)); }
+          if (hd.includes('n')) { const ny = Math.max(0, Math.min(bottom0 - 0.04, y + dy)); h = bottom0 - ny; y = ny; }
+          if (hd.includes('s')) { h = Math.max(0.04, Math.min(1 - y, h + dy)); }
+        }
+        this.crop = { x, y, w, h };
+        this._syncCropOverlay();
+      });
+      const finish = () => { drag = null; };
+      ov.addEventListener('pointerup', finish);
+      ov.addEventListener('pointercancel', finish);
+    }
+
+    async applyPdfCrop(applyAll = false) {
+      if (!this.pages.length) return false;
+      const c = {
+        x: Math.max(0, Math.min(0.95, this.crop.x)),
+        y: Math.max(0, Math.min(0.95, this.crop.y)),
+        w: Math.max(0.04, Math.min(1, this.crop.w)),
+        h: Math.max(0.04, Math.min(1, this.crop.h))
+      };
+      if (c.x + c.w > 1) c.w = 1 - c.x;
+      if (c.y + c.h > 1) c.h = 1 - c.y;
+
+      this._pushStructuralUndo();
+      const prevZoom = this.zoom;
+      const prevActive = this.activePageIdx;
+      const { PDFDocument, degrees } = global.PDFLib;
+      const outDoc = await PDFDocument.create();
+      const srcDoc = this.sourceBytes ? await PDFDocument.load(this.sourceBytes, { ignoreEncryption: true }) : null;
+      const newAnnsByIdx = [];
+
+      for (let i = 0; i < this.pages.length; i++) {
+        const p = this.pages[i];
+        const doCrop = applyAll || i === this.activePageIdx;
+        let outPage;
+
+        if (p.srcIndex >= 0 && srcDoc) {
+          const [copied] = await outDoc.copyPages(srcDoc, [p.srcIndex]);
+          outPage = outDoc.addPage(copied);
+          if (p.rotation) {
+            const cur = outPage.getRotation().angle;
+            outPage.setRotation(degrees((cur + p.rotation) % 360));
+          }
+          if (doCrop) {
+            const box = outPage.getCropBox();
+            const effRot = ((outPage.getRotation().angle % 360) + 360) % 360;
+            const mapPt = makeCoordMapper(box.width, box.height, effRot);
+            const p0 = mapPt(c.x, c.y);
+            const p1 = mapPt(c.x + c.w, c.y + c.h);
+            const nx = box.x + Math.min(p0.x, p1.x);
+            const ny = box.y + Math.min(p0.y, p1.y);
+            const nw = Math.max(12, Math.abs(p1.x - p0.x));
+            const nh = Math.max(12, Math.abs(p1.y - p0.y));
+            outPage.setCropBox(nx, ny, nw, nh);
+            outPage.setMediaBox(nx, ny, nw, nh);
+            newAnnsByIdx.push(this._remapAnnotations(p.annotations, (x) => (x - c.x) / c.w, (y) => (y - c.y) / c.h, 1 / c.w));
+          } else {
+            newAnnsByIdx.push(JSON.parse(JSON.stringify(p.annotations || [])));
+          }
+        } else {
+          const effW = (p.rotation % 180 === 0) ? p.widthPt : p.heightPt;
+          const effH = (p.rotation % 180 === 0) ? p.heightPt : p.widthPt;
+          if (doCrop) {
+            outPage = outDoc.addPage([Math.max(12, effW * c.w), Math.max(12, effH * c.h)]);
+            newAnnsByIdx.push(this._remapAnnotations(p.annotations, (x) => (x - c.x) / c.w, (y) => (y - c.y) / c.h, 1 / c.w));
+          } else {
+            outPage = outDoc.addPage([effW, effH]);
+            newAnnsByIdx.push(JSON.parse(JSON.stringify(p.annotations || [])));
+          }
+        }
+      }
+
+      const bytes = await outDoc.save({ useObjectStreams: true });
+      const savedUndo = this.undoStack.slice();
+      this.cropActive = false;
+      this._unmountCropOverlay();
+      await this.loadBytes(bytes, this.fileName, false);
+      this.undoStack = savedUndo;
+      this.redoStack = [];
+      for (let i = 0; i < this.pages.length; i++) {
+        if (newAnnsByIdx[i]) this.pages[i].annotations = newAnnsByIdx[i];
+      }
+      this.activePageIdx = Math.min(prevActive, this.pages.length - 1);
+      this.zoom = prevZoom;
+      this.renderLayout();
+      this.renderThumbs();
+      this._emitStats();
+      this.onCropChange(this.getCropSummary());
+      this.onMutate();
+      return true;
+    }
+
+    /* ---------------- One-Click Unify / Normalize Uneven PDF Page Sizes ---------------- */
+    getSizeSummary() {
+      const PT_TO_MM = 25.4 / 72;
+      const buckets = new Map();
+      let first = null;
+      for (const p of this.pages) {
+        const effW = (p.rotation % 180 === 0) ? p.widthPt : p.heightPt;
+        const effH = (p.rotation % 180 === 0) ? p.heightPt : p.widthPt;
+        const wMm = Math.round(effW * PT_TO_MM);
+        const hMm = Math.round(effH * PT_TO_MM);
+        const key = `${Math.round(effW)}x${Math.round(effH)}`;
+        if (!first) first = { wPt: effW, hPt: effH, wMm, hMm };
+        const prev = buckets.get(key);
+        if (prev) prev.count++;
+        else buckets.set(key, { wPt: effW, hPt: effH, wMm, hMm, count: 1 });
+      }
+      const sizes = Array.from(buckets.values()).sort((a, b) => b.count - a.count);
+      return {
+        distinctCount: sizes.length,
+        sizes,
+        first: first || { wPt: 595.28, hPt: 841.89, wMm: 210, hMm: 297 },
+        majority: sizes[0] || { wPt: 595.28, hPt: 841.89, wMm: 210, hMm: 297 }
+      };
+    }
+
+    async normalizePageSizes({ targetW = 595.28, targetH = 841.89, fit = 'contain', marginPt = 0 } = {}) {
+      if (!this.pages.length) return false;
+      this._pushStructuralUndo();
+      const prevZoom = this.zoom;
+      const prevActive = this.activePageIdx;
+      const { PDFDocument, degrees } = global.PDFLib;
+      const outDoc = await PDFDocument.create();
+      const srcDoc = this.sourceBytes ? await PDFDocument.load(this.sourceBytes, { ignoreEncryption: true }) : null;
+      const newAnnsByIdx = [];
+
+      const availW = Math.max(24, targetW - marginPt * 2);
+      const availH = Math.max(24, targetH - marginPt * 2);
+
+      for (let i = 0; i < this.pages.length; i++) {
+        const p = this.pages[i];
+        const outPage = outDoc.addPage([targetW, targetH]);
+
+        if (p.srcIndex >= 0 && srcDoc) {
+          const srcPage = srcDoc.getPage(p.srcIndex);
+          const crop = srcPage.getCropBox();
+          const effRot = (((srcPage.getRotation().angle || 0) + (p.rotation || 0)) % 360 + 360) % 360;
+          const swapped = effRot === 90 || effRot === 270;
+          const visSrcW = swapped ? crop.height : crop.width;
+          const visSrcH = swapped ? crop.width : crop.height;
+          const sc = fit === 'cover'
+            ? Math.max(availW / Math.max(1, visSrcW), availH / Math.max(1, visSrcH))
+            : Math.min(availW / Math.max(1, visSrcW), availH / Math.max(1, visSrcH));
+
+          const drawVisW = visSrcW * sc;
+          const drawVisH = visSrcH * sc;
+          const dx = (targetW - drawVisW) / 2;
+          const dy = (targetH - drawVisH) / 2; // bottom-left origin
+
+          const emb = await outDoc.embedPage(srcPage, {
+            left: crop.x,
+            bottom: crop.y,
+            right: crop.x + crop.width,
+            top: crop.y + crop.height
+          });
+          const rawDrawW = crop.width * sc;
+          const rawDrawH = crop.height * sc;
+
+          // Position upright visual rectangle according to clockwise PDF rotation
+          if (effRot === 0) {
+            outPage.drawPage(emb, { x: dx, y: dy, width: rawDrawW, height: rawDrawH });
+          } else if (effRot === 90) {
+            // CW 90° => rotate(-90) in pdf-lib CCW degrees; top-left of source moves to (dx + drawVisW, dy + drawVisH)
+            outPage.drawPage(emb, { x: dx, y: dy + drawVisH, width: rawDrawW, height: rawDrawH, rotate: degrees(-90) });
+          } else if (effRot === 180) {
+            outPage.drawPage(emb, { x: dx + drawVisW, y: dy + drawVisH, width: rawDrawW, height: rawDrawH, rotate: degrees(180) });
+          } else if (effRot === 270) {
+            outPage.drawPage(emb, { x: dx + drawVisW, y: dy, width: rawDrawW, height: rawDrawH, rotate: degrees(90) });
+          }
+
+          // Remap annotations into target normalized display box
+          const topY = (targetH - (dy + drawVisH)) / targetH;
+          const nx0 = dx / targetW;
+          const nw = drawVisW / targetW;
+          const nh = drawVisH / targetH;
+          newAnnsByIdx.push(this._remapAnnotations(p.annotations, (x) => nx0 + x * nw, (y) => topY + y * nh, nw));
+        } else {
+          newAnnsByIdx.push(JSON.parse(JSON.stringify(p.annotations || [])));
+        }
+      }
+
+      const bytes = await outDoc.save({ useObjectStreams: true });
+      const savedUndo = this.undoStack.slice();
+      await this.loadBytes(bytes, this.fileName, false);
+      this.undoStack = savedUndo;
+      this.redoStack = [];
+      for (let i = 0; i < this.pages.length; i++) {
+        if (newAnnsByIdx[i]) this.pages[i].annotations = newAnnsByIdx[i];
+      }
+      this.activePageIdx = Math.min(prevActive, this.pages.length - 1);
+      this.zoom = prevZoom;
+      this.renderLayout();
+      this.renderThumbs();
+      this._emitStats();
+      this.onMutate();
+      return true;
+    }
+
+    /* ---------------- Translation Overlay Helpers ---------------- */
+    refreshTranslationOverlays() {
+      if (!global.InksheetTranslate) return;
+      for (const [pageId, info] of this.liveSlots.entries()) {
+        global.InksheetTranslate.renderOverlayElement(info.slot, this.transMap.get(pageId) || [], this.transMode);
+      }
+    }
+
+    clearTranslations() {
+      this.transMap.clear();
+      this.refreshTranslationOverlays();
+    }
+
     /* ---------------- Rotation-Accurate Native Vector PDF Export ---------------- */
     async exportAnnotatedPdf(opts = {}) {
       const { PDFDocument, rgb, degrees } = global.PDFLib;
@@ -1029,6 +1653,19 @@
                 tc.width = 0; tc.height = 0;
               }
             }
+          }
+        }
+
+        // Optional baked translation layer
+        if (opts.bakeTransMode && opts.bakeTransMode !== 'original' && global.InksheetTranslate) {
+          const tBlocks = this.transMap.get(p.id);
+          if (tBlocks && tBlocks.length) {
+            const tc = document.createElement('canvas');
+            tc.width = Math.max(120, Math.round(dispW * 2));
+            tc.height = Math.max(120, Math.round(dispH * 2));
+            global.InksheetTranslate.drawTranslationBlocksOnCanvas(tc.getContext('2d'), tBlocks, tc.width, tc.height, opts.bakeTransMode);
+            await drawDisplayRectImage(tc, 0, 0, dispW, dispH, 1);
+            tc.width = 0; tc.height = 0;
           }
         }
 

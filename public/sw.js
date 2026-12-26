@@ -1,4 +1,4 @@
-const CACHE = 'inksheet-shell-v9';
+const CACHE = 'inksheet-shell-v10';
 const SHELL = [
   './',
   './index.html',
@@ -6,6 +6,8 @@ const SHELL = [
   './inksheet-store.js',
   './inksheet-zip.js',
   './inksheet-ink.js',
+  './inksheet-translate.js',
+  './inksheet-office.js',
   './inksheet-pdf.js',
   './inksheet-image.js',
   './vendor/pdf-lib.min.js',
@@ -23,6 +25,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const u = new URL(e.request.url);
+  if (u.pathname.startsWith('/api/')) return;
   if (e.request.mode === 'navigate' || u.pathname === '/' || u.pathname.endsWith('/index.html')) {
     e.respondWith(
       caches.open(CACHE).then((cache) =>

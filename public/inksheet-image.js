@@ -26,6 +26,8 @@
       this.onCropChange = opts.onCropChange || (() => {});
       this.onPenContextMenu = opts.onPenContextMenu || null;
       this.zoom = 1;
+      this.transBlocks = [];
+      this.transMode = 'bilingual';
 
       this.baseCtx = this.baseCanvas.getContext('2d');
       this.annotations = [];
@@ -222,8 +224,27 @@
       this.inkCanvas.width = 0;
       this.inkCanvas.height = 0;
       this.annotations = [];
+      this.transBlocks = [];
+      const oldTrans = this.baseCanvas.parentElement?.querySelector('.trans-layer');
+      if (oldTrans) oldTrans.remove();
       this.resetAdjustments();
       this.setZoom(1);
+    }
+
+    refreshTranslationOverlay() {
+      if (global.InksheetTranslate && this.baseCanvas.parentElement) {
+        global.InksheetTranslate.renderOverlayElement(this.baseCanvas.parentElement, this.transBlocks, this.transMode);
+      }
+    }
+
+    bakeTranslations(mode = this.transMode) {
+      if (!this.baseCanvas.width || !this.transBlocks.length || !global.InksheetTranslate || mode === 'original') return false;
+      this._pushFullUndo();
+      global.InksheetTranslate.drawTranslationBlocksOnCanvas(this.baseCtx, this.transBlocks, this.baseCanvas.width, this.baseCanvas.height, mode);
+      this.transBlocks = [];
+      this.refreshTranslationOverlay();
+      this.onChange(this.getInfo());
+      return true;
     }
 
     getInfo() {
@@ -236,8 +257,25 @@
       };
     }
 
-    setZoom(nextZoom) {
-      this.zoom = Math.max(0.25, Math.min(4.0, Number(nextZoom) || 1));
+    setZoom(nextZoom, anchor = null) {
+      const clamped = Math.max(0.25, Math.min(4.0, Number(nextZoom) || 1));
+      const stage = this.baseCanvas.closest('.img-stage');
+      const wrap = this.baseCanvas.parentElement;
+      let focal = null;
+      if (stage && wrap && this.baseCanvas.width) {
+        const wr = wrap.getBoundingClientRect();
+        const sr = stage.getBoundingClientRect();
+        if (anchor && typeof anchor.relX === 'number' && typeof anchor.relY === 'number') {
+          focal = { relX: anchor.relX, relY: anchor.relY, tx: anchor.targetClientX, ty: anchor.targetClientY };
+        } else {
+          const cx = (anchor && typeof anchor.clientX === 'number') ? anchor.clientX : (sr.left + sr.width * 0.5);
+          const cy = (anchor && typeof anchor.clientY === 'number') ? anchor.clientY : (sr.top + sr.height * 0.5);
+          if (wr.width > 0 && wr.height > 0) {
+            focal = { relX: (cx - wr.left) / wr.width, relY: (cy - wr.top) / wr.height, tx: cx, ty: cy };
+          }
+        }
+      }
+      this.zoom = clamped;
       if (!this.baseCanvas.width) return;
       if (Math.abs(this.zoom - 1) < 0.01) {
         this.baseCanvas.style.width = '';
@@ -251,6 +289,11 @@
         this.baseCanvas.style.maxHeight = 'none';
         this.baseCanvas.style.width = `${w}px`;
         this.baseCanvas.style.height = `${h}px`;
+      }
+      if (focal && stage && wrap) {
+        const nr = wrap.getBoundingClientRect();
+        stage.scrollLeft += (nr.left + focal.relX * nr.width) - focal.tx;
+        stage.scrollTop += (nr.top + focal.relY * nr.height) - focal.ty;
       }
       this._syncCropOverlay();
       this.onChange(this.getInfo());
