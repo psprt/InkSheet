@@ -21,9 +21,9 @@
       dock_left_title: '工具栏靠左',
       dock_top_title: '工具栏置顶',
       keys_title: '快捷键 (?)',
-      fs_title: '全屏模式 (F)',
-      fs_exit: '退出全屏',
-      key_fs: '全屏模式',
+      fs_title: '禅模式 (F)',
+      fs_exit: '退出禅模式',
+      key_fs: '禅模式',
 
       thumbs: '页面',
       page_jump_title: '跳转页码',
@@ -56,13 +56,13 @@
       clear_ink: '清墨迹',
       clear_img_ink: '清涂鸦',
       fit: '适应',
-      blank_page: '+空白页',
+      blank_page: '+ 空白页',
       merge: '合并',
       split: '拆分',
       compress: '压缩',
       stamp: '水印/页码',
       to_img: '转图片',
-      imgs_to_pdf: '图转PDF',
+      imgs_to_pdf: '图片转 PDF',
 
       img_ink: '涂鸦',
       img_crop: '裁切',
@@ -73,7 +73,7 @@
       px_resize: '缩放',
       adjust: '调色',
       copy: '复制',
-      to_pdf_1: '转PDF',
+      to_pdf_1: '转为 PDF',
 
       pdf_empty_title: '拖入或点击「导入」打开 PDF',
       pdf_empty_sub: '本地零上传 · 有界 LRU 画布池',
@@ -85,7 +85,7 @@
       mem_pill: '{active}/{max} RAM',
 
       drop_title: '松开导入文件',
-      drop_sub: '多 PDF 自动合并 · 多图转 PDF',
+      drop_sub: '多份 PDF 自动合并 · 多张图片转 PDF',
       inline_ph: '输入文字…',
 
       // Popover
@@ -173,9 +173,9 @@
       dock_left_title: 'Side toolbar',
       dock_top_title: 'Top toolbar',
       keys_title: 'Shortcuts (?)',
-      fs_title: 'Fullscreen (F)',
-      fs_exit: 'Exit Fullscreen',
-      key_fs: 'Fullscreen',
+      fs_title: 'Zen Mode (F)',
+      fs_exit: 'Exit Zen',
+      key_fs: 'Zen Mode',
 
       thumbs: 'Pages',
       page_jump_title: 'Jump to page',
