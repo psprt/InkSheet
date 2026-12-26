@@ -80,6 +80,8 @@
       status_ready: '本地零上传 · 就绪',
       status_pdf: '{name} · {pages} 页 · {ink} 笔',
       status_img: '{name} · {w}×{h} · {ink} 笔',
+      status_pdf_meta: '· {pages} 页 · {ink} 笔',
+      status_img_meta: '· {w}×{h} · {ink} 笔',
 
       drop_title: '松开导入文件',
       drop_sub: '多份 PDF 自动合并 · 多张图片转 PDF',
@@ -316,6 +318,8 @@
       status_ready: 'Local · Ready',
       status_pdf: '{name} · {pages}p · {ink}✎',
       status_img: '{name} · {w}×{h} · {ink}✎',
+      status_pdf_meta: '· {pages}p · {ink}✎',
+      status_img_meta: '· {w}×{h} · {ink}✎',
 
       drop_title: 'Drop to open',
       drop_sub: 'Multi-PDF merges · Multi-image → PDF',

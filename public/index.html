@@ -96,7 +96,7 @@
     .brand-row { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
     .topbar-center {
       position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-      max-width: calc(100% - 500px); flex: none; padding: 0;
+      max-width: min(460px, calc(100% - 500px)); flex: none; padding: 0;
       display: flex; align-items: center; justify-content: center; gap: 6px;
       overflow: hidden;
     }
@@ -108,8 +108,13 @@
     }
     .status-chip:not(.has-doc) { padding: 0 11px; }
     #status-left {
-      min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      min-width: 0; flex: 0 1 auto; max-width: 240px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
+    .status-meta {
+      flex-shrink: 0; white-space: nowrap; opacity: 0.78;
+    }
+    .status-meta:empty { display: none; }
     .size-grid {
       display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
     }
@@ -656,6 +661,7 @@
       .topbar-center { position: static; transform: none; flex: 1; max-width: none; justify-content: center; padding: 0 2px; }
       .status-chip { height: 24px; padding: 0 2px; font-size: 10px; gap: 4px; }
       .status-chip:not(.has-doc) { padding: 0 9px; }
+      #status-left { max-width: none; flex: 1 1 auto; }
       .doc-pill { height: 18px; padding: 0 6px; }
       .close-doc-btn { width: 18px; height: 18px; }
       .nav-right { gap: 4px; }
@@ -666,6 +672,9 @@
       .pdf-viewport { padding: 10px 8px; gap: 12px; }
       .thumb-rail-wrap { position: absolute; left: 0; top: 0; bottom: 0; z-index: 20; box-shadow: 8px 0 28px rgba(0, 0, 0, 0.2); }
       .hide-xs { display: none !important; }
+    }
+    @media (max-width: 520px) {
+      .status-meta { display: none; }
     }
   </style>
 </head>
@@ -682,6 +691,7 @@
         <div class="status-chip" id="status-chip">
           <span class="doc-pill" id="doc-pill">PDF</span>
           <span id="status-left" data-i18n="status_ready">本地零上传 · 就绪</span>
+          <span class="status-meta" id="status-meta"></span>
           <button type="button" class="close-doc-btn" id="btn-close-doc" data-i18n-title="close_doc_title" title="关闭文档并清除缓存">×</button>
         </div>
       </div>
@@ -1281,7 +1291,7 @@
           if (document.activeElement !== $('page-jump')) $('page-jump').value = String(s.activePage || 1);
           $('page-jump').max = String(Math.max(1, s.pageCount));
           if (mode === 'pdf') {
-            $('status-left').textContent = t('status_pdf', { name: s.fileName, pages: s.pageCount, ink: s.inkCount });
+            renderStatusChip();
           }
         }
       });
@@ -1296,7 +1306,7 @@
         onPenContextMenu: openColorPopoverAt,
         onChange: (info) => {
           if (mode === 'image') {
-            $('status-left').textContent = t('status_img', { name: info.fileName, w: info.width, h: info.height, ink: info.inkCount });
+            renderStatusChip();
             if (!isPinchZooming) $('zoom-lbl').textContent = Math.round((info.zoom || 1) * 100) + '%';
           }
           scheduleSave();
@@ -1306,6 +1316,26 @@
           if (!$('crop-px-h').value) $('crop-px-h').placeholder = `${ph}`;
         }
       });
+
+      function renderStatusChip() {
+        const chip = $('status-chip');
+        const nameEl = $('status-left');
+        const metaEl = $('status-meta');
+        if (mode === 'pdf' && lastPdfStats) {
+          nameEl.textContent = lastPdfStats.fileName;
+          metaEl.textContent = t('status_pdf_meta', { pages: lastPdfStats.pageCount, ink: lastPdfStats.inkCount });
+          chip.setAttribute('title', lastPdfStats.fileName);
+        } else if (mode === 'image' && imgEditor.baseCanvas.width) {
+          const info = imgEditor.getInfo();
+          nameEl.textContent = info.fileName;
+          metaEl.textContent = t('status_img_meta', { w: info.width, h: info.height, ink: info.inkCount });
+          chip.setAttribute('title', info.fileName);
+        } else {
+          nameEl.textContent = t('status_ready');
+          metaEl.textContent = '';
+          chip.removeAttribute('title');
+        }
+      }
 
       /* Mode Router ('empty' | 'pdf' | 'image') */
       function setMode(m) {
@@ -1319,7 +1349,7 @@
         if (mode === 'empty') {
           pill.classList.remove('show');
           closeBtn.classList.remove('show');
-          $('status-left').textContent = t('status_ready');
+          renderStatusChip();
         } else {
           pill.textContent = mode === 'pdf' ? t('doc_pdf') : t('doc_img');
           pill.classList.add('show');
@@ -1329,14 +1359,14 @@
             $('btn-img-mode-crop').classList.remove('active');
             if (toolState.tool === 'mosaic') setTool('pen');
             if (lastPdfStats) {
-              $('status-left').textContent = t('status_pdf', { name: lastPdfStats.fileName, pages: lastPdfStats.pageCount, ink: lastPdfStats.inkCount });
+              renderStatusChip();
               if (!isPinchZooming) $('zoom-lbl').textContent = Math.round(lastPdfStats.zoom * 100) + '%';
             }
           } else {
             if (toolState.tool === 'highlighter') setTool('pen');
             if (imgEditor.baseCanvas.width) {
               const info = imgEditor.getInfo();
-              $('status-left').textContent = t('status_img', { name: info.fileName, w: info.width, h: info.height, ink: info.inkCount });
+              renderStatusChip();
               if (!isPinchZooming) $('zoom-lbl').textContent = Math.round((info.zoom || 1) * 100) + '%';
             }
           }
@@ -1710,15 +1740,11 @@
         InksheetI18n.applyDom(document);
         if (mode === 'pdf' && lastPdfStats) {
           $('doc-pill').textContent = t('doc_pdf');
-          $('status-left').textContent = t('status_pdf', { name: lastPdfStats.fileName, pages: lastPdfStats.pageCount, ink: lastPdfStats.inkCount });
           pdfStudio.renderThumbs();
         } else if (mode === 'image' && imgEditor.baseCanvas.width) {
           $('doc-pill').textContent = t('doc_img');
-          const info = imgEditor.getInfo();
-          $('status-left').textContent = t('status_img', { name: info.fileName, w: info.width, h: info.height, ink: info.inkCount });
-        } else {
-          $('status-left').textContent = t('status_ready');
         }
+        renderStatusChip();
       };
       const setLang = (lang) => { InksheetI18n.setLang(lang); applyLangRefresh(); };
       $('btn-lang').onclick = () => setLang(InksheetI18n.getLang() === 'zh' ? 'en' : 'zh');
