@@ -262,6 +262,13 @@
         try { await this.pdfDoc.destroy(); } catch (_) {}
         this.pdfDoc = null;
       }
+      if (Array.isArray(this.pages)) {
+        for (const p of this.pages) p.thumbUrl = null;
+      }
+      this.pages = [];
+      this.undoStack = [];
+      this.redoStack = [];
+      this.sourceBytes = null;
     }
 
     async loadBytes(u8, fileName = 'document.pdf', preserveAnnotations = false) {
@@ -388,8 +395,7 @@
       this.viewportEl.innerHTML = '';
 
       if (!this.pages.length) {
-        const t = (k, f) => (global.InksheetI18n ? global.InksheetI18n.t(k) : f);
-        this.viewportEl.innerHTML = `<div class="pdf-empty"><strong style="color:var(--ink);font-size:14px;">${t('pdf_empty_title', '拖入或点击「导入」打开 PDF')}</strong><br /><span style="font-size:12px;">${t('pdf_empty_sub', '本地零上传 · 有界 LRU 画布池')}</span></div>`;
+        this.viewportEl.innerHTML = '';
         return;
       }
 
@@ -471,7 +477,7 @@
         try { info.renderTask.cancel(); } catch (_) {}
         info.renderTask = null;
       }
-      if (info.inkCtrl && info.inkCtrl.destroy) info.inkCtrl.destroy();
+      if (remove && info.inkCtrl && info.inkCtrl.destroy) info.inkCtrl.destroy();
       info.pdfCanvas.width = 0;
       info.pdfCanvas.height = 0;
       info.inkCanvas.width = 0;

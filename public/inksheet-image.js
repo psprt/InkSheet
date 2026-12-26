@@ -214,6 +214,18 @@
       return true;
     }
 
+    close() {
+      this._clearStack(this.undoStack);
+      this._clearStack(this.redoStack);
+      this.baseCanvas.width = 0;
+      this.baseCanvas.height = 0;
+      this.inkCanvas.width = 0;
+      this.inkCanvas.height = 0;
+      this.annotations = [];
+      this.resetAdjustments();
+      this.setZoom(1);
+    }
+
     getInfo() {
       return {
         width: this.baseCanvas.width,

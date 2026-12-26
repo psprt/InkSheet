@@ -1,4 +1,4 @@
-const CACHE = 'inksheet-shell-v7';
+const CACHE = 'inksheet-shell-v8';
 const SHELL = [
   './',
   './index.html',
@@ -22,5 +22,17 @@ self.addEventListener('activate', (e) => {
 });
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
+  const u = new URL(e.request.url);
+  if (e.request.mode === 'navigate' || u.pathname === '/' || u.pathname.endsWith('/index.html')) {
+    e.respondWith(
+      caches.open(CACHE).then((cache) =>
+        fetch(e.request).then((res) => {
+          if (res && res.ok) cache.put(e.request, res.clone()).catch(() => {});
+          return res;
+        }).catch(() => cache.match(e.request).then((c) => c || cache.match('./index.html') || cache.match('./')))
+      )
+    );
+    return;
+  }
   e.respondWith(caches.match(e.request).then((c) => c || fetch(e.request)));
 });

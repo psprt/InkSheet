@@ -106,12 +106,19 @@
     #status-left {
       min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
-    .mem-pill {
-      flex-shrink: 0; white-space: nowrap;
-      display: inline-flex; align-items: center; gap: 4px;
-      height: 22px; padding: 0 7px; border-radius: 999px;
-      background: var(--ok-soft); color: var(--ok);
-      font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    .size-grid {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+    }
+    .seg-pair {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+      padding: 3px; border-radius: 9px; background: var(--surface); border: 1px solid var(--line);
+    }
+    .seg-pair button {
+      height: 28px; border: none; border-radius: 6px; background: transparent;
+      color: var(--muted); font-size: 12px; font-weight: 650; cursor: pointer;
+    }
+    .seg-pair button.active {
+      background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
     }
     .close-doc-btn {
       appearance: none; border: none; background: transparent; color: var(--muted);
@@ -547,7 +554,6 @@
       .brand span { display: none; }
       .topbar-center { justify-content: flex-start; padding: 0 2px; }
       .status-chip { height: 24px; padding: 0 6px; font-size: 10px; gap: 4px; }
-      .mem-pill { display: none; }
       .nav-right { gap: 4px; }
       .nav-right .btn { height: 27px; padding: 0 8px; font-size: 11.5px; }
       .nav-right .btn.sq { width: 27px; padding: 0; }
@@ -572,7 +578,6 @@
         <div class="status-chip" id="status-chip">
           <span class="doc-pill" id="doc-pill">PDF</span>
           <span id="status-left" data-i18n="status_ready">本地零上传 · 就绪</span>
-          <span class="mem-pill" id="mem-pill">0/8 RAM</span>
           <button type="button" class="close-doc-btn" id="btn-close-doc" data-i18n-title="close_doc_title" title="关闭文档并清除缓存">×</button>
         </div>
       </div>
@@ -791,6 +796,39 @@
   <input type="file" id="inp-open-any" accept="application/pdf,image/*" multiple hidden />
   <input type="file" id="inp-pdf-merge" accept="application/pdf" multiple hidden />
   <input type="file" id="inp-imgs-pdf" accept="image/*" multiple hidden />
+
+  <!-- New Blank PDF Layout Modal -->
+  <div class="modal-bg" id="modal-new-pdf">
+    <div class="modal" style="max-width:360px;">
+      <strong style="font-size:14px;" data-i18n="new_pdf_title">新建空白 PDF</strong>
+      <div style="font-size:11.5px;font-weight:700;color:var(--muted);" data-i18n="new_pdf_size">版式尺寸</div>
+      <div class="size-grid" id="new-pdf-presets">
+        <button type="button" class="btn active" data-preset="A4">A4</button>
+        <button type="button" class="btn" data-preset="A3">A3</button>
+        <button type="button" class="btn" data-preset="A5">A5</button>
+        <button type="button" class="btn" data-preset="B5">B5</button>
+        <button type="button" class="btn" data-preset="Letter">Letter</button>
+        <button type="button" class="btn" data-preset="16:9">16:9</button>
+        <button type="button" class="btn" data-preset="custom" style="grid-column:span 2;" data-i18n="new_pdf_custom">自定义</button>
+      </div>
+      <div id="new-pdf-custom-row" style="display:none;align-items:center;gap:8px;">
+        <input class="inp" id="new-pdf-w-mm" type="number" min="40" max="1500" value="210" style="flex:1;width:0;text-align:center;" />
+        <span style="font-size:12px;color:var(--muted);">×</span>
+        <input class="inp" id="new-pdf-h-mm" type="number" min="40" max="1500" value="297" style="flex:1;width:0;text-align:center;" />
+        <span style="font-family:var(--mono);font-size:11px;color:var(--muted);">mm</span>
+      </div>
+      <div style="font-size:11.5px;font-weight:700;color:var(--muted);" data-i18n="new_pdf_orient">页面方向</div>
+      <div class="seg-pair" id="new-pdf-orient">
+        <button type="button" class="active" data-orient="portrait" data-i18n="orient_portrait">纵向</button>
+        <button type="button" data-orient="landscape" data-i18n="orient_landscape">横向</button>
+      </div>
+      <div id="new-pdf-dim-lbl" style="font-family:var(--mono);font-size:11.5px;color:var(--muted);text-align:center;">210 × 297 mm</div>
+      <div style="display:flex;gap:8px;">
+        <button type="button" class="btn primary" id="btn-do-create-pdf" style="flex:1;" data-i18n="new_pdf_create">创建 PDF</button>
+        <button type="button" class="btn" data-close="modal-new-pdf" data-i18n="close">关闭</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Split Modal -->
   <div class="modal-bg" id="modal-split">
@@ -1018,7 +1056,6 @@
           if (mode === 'pdf') {
             $('status-left').textContent = t('status_pdf', { name: s.fileName, pages: s.pageCount, ink: s.inkCount });
           }
-          $('mem-pill').textContent = t('mem_pill', { active: s.activeCanvases, max: s.maxCanvases });
         }
       });
 
@@ -1049,18 +1086,15 @@
         $('studio-main').setAttribute('data-doc', mode);
         const pill = $('doc-pill');
         const closeBtn = $('btn-close-doc');
-        const memPill = $('mem-pill');
         if (mode === 'empty') {
           pill.classList.remove('show');
           closeBtn.classList.remove('show');
-          memPill.style.display = 'none';
           $('status-left').textContent = t('status_ready');
         } else {
           pill.textContent = mode === 'pdf' ? t('doc_pdf') : t('doc_img');
           pill.classList.add('show');
           closeBtn.classList.add('show');
           if (mode === 'pdf') {
-            memPill.style.display = '';
             imgEditor.setCropMode(false);
             $('btn-img-mode-crop').classList.remove('active');
             if (toolState.tool === 'mosaic') setTool('pen');
@@ -1069,7 +1103,6 @@
               $('zoom-lbl').textContent = Math.round(lastPdfStats.zoom * 100) + '%';
             }
           } else {
-            memPill.style.display = 'none';
             if (toolState.tool === 'pan' || toolState.tool === 'highlighter') setTool('pen');
             if (imgEditor.baseCanvas.width) {
               const info = imgEditor.getInfo();
@@ -1089,16 +1122,75 @@
         scheduleSave();
         toast(t('t_opened', { name: file.name || 'image' }));
       }
-      async function createBlankPdfDoc() {
+      const PDF_PRESETS_MM = {
+        A4: [210, 297],
+        A3: [297, 420],
+        A5: [148, 210],
+        B5: [176, 250],
+        Letter: [215.9, 279.4],
+        '16:9': [338.67, 190.5]
+      };
+      const MM_TO_PT = 72 / 25.4;
+      let newPdfPreset = 'A4';
+      let newPdfOrient = 'portrait';
+      const getNewPdfMm = () => {
+        let w, h;
+        if (newPdfPreset === 'custom') {
+          w = Math.max(40, Math.min(1500, Number($('new-pdf-w-mm').value) || 210));
+          h = Math.max(40, Math.min(1500, Number($('new-pdf-h-mm').value) || 297));
+        } else {
+          const base = PDF_PRESETS_MM[newPdfPreset] || PDF_PRESETS_MM.A4;
+          const shortS = Math.min(base[0], base[1]);
+          const longS = Math.max(base[0], base[1]);
+          if (newPdfOrient === 'landscape') { w = longS; h = shortS; }
+          else { w = shortS; h = longS; }
+        }
+        return [w, h];
+      };
+      const syncNewPdfModal = () => {
+        document.querySelectorAll('#new-pdf-presets [data-preset]').forEach((b) => b.classList.toggle('active', b.dataset.preset === newPdfPreset));
+        document.querySelectorAll('#new-pdf-orient [data-orient]').forEach((b) => b.classList.toggle('active', b.dataset.orient === newPdfOrient));
+        $('new-pdf-custom-row').style.display = newPdfPreset === 'custom' ? 'flex' : 'none';
+        const [w, h] = getNewPdfMm();
+        $('new-pdf-dim-lbl').textContent = `${Math.round(w)} × ${Math.round(h)} mm`;
+      };
+      document.querySelectorAll('#new-pdf-presets [data-preset]').forEach((b) => {
+        b.onclick = () => {
+          newPdfPreset = b.dataset.preset;
+          if (newPdfPreset === '16:9') newPdfOrient = 'landscape';
+          syncNewPdfModal();
+        };
+      });
+      document.querySelectorAll('#new-pdf-orient [data-orient]').forEach((b) => {
+        b.onclick = () => {
+          const next = b.dataset.orient;
+          if (newPdfPreset === 'custom' && next !== newPdfOrient) {
+            const tmp = $('new-pdf-w-mm').value;
+            $('new-pdf-w-mm').value = $('new-pdf-h-mm').value;
+            $('new-pdf-h-mm').value = tmp;
+          }
+          newPdfOrient = next;
+          syncNewPdfModal();
+        };
+      });
+      $('new-pdf-w-mm').oninput = syncNewPdfModal;
+      $('new-pdf-h-mm').oninput = syncNewPdfModal;
+
+      async function createBlankPdfDoc(widthPt = 595.28, heightPt = 841.89) {
         const { PDFDocument } = PDFLib;
         const doc = await PDFDocument.create();
-        doc.addPage([595.28, 841.89]);
+        doc.addPage([widthPt, heightPt]);
         await pdfStudio.loadBytes(await doc.save(), 'blank.pdf');
         $('thumb-rail').classList.add('collapsed');
         $('btn-toggle-thumbs').classList.remove('active');
         setMode('pdf');
         scheduleSave();
       }
+      $('btn-do-create-pdf').onclick = async () => {
+        const [wMm, hMm] = getNewPdfMm();
+        $('modal-new-pdf').classList.remove('open');
+        await createBlankPdfDoc(wMm * MM_TO_PT, hMm * MM_TO_PT);
+      };
       function createBlankImageDoc() {
         imgEditor.createBlankImage(1600, 1000, 'blank.png');
         setMode('image');
@@ -1387,7 +1479,6 @@
         if (mode === 'pdf' && lastPdfStats) {
           $('doc-pill').textContent = t('doc_pdf');
           $('status-left').textContent = t('status_pdf', { name: lastPdfStats.fileName, pages: lastPdfStats.pageCount, ink: lastPdfStats.inkCount });
-          $('mem-pill').textContent = t('mem_pill', { active: lastPdfStats.activeCanvases, max: lastPdfStats.maxCanvases });
           pdfStudio.renderThumbs();
         } else if (mode === 'image' && imgEditor.baseCanvas.width) {
           $('doc-pill').textContent = t('doc_img');
@@ -1395,7 +1486,6 @@
           $('status-left').textContent = t('status_img', { name: info.fileName, w: info.width, h: info.height, ink: info.inkCount });
         } else {
           $('status-left').textContent = t('status_ready');
-          $('mem-pill').textContent = t('mem_pill', { active: 0, max: pdfStudio.maxLive });
         }
       };
       const setLang = (lang) => { InksheetI18n.setLang(lang); applyLangRefresh(); };
@@ -1412,16 +1502,12 @@
       const triggerOpen = () => $('inp-open-any').click();
       $('btn-open-file').onclick = triggerOpen;
       $('btn-empty-open').onclick = triggerOpen;
-      $('btn-empty-blank').onclick = () => createBlankPdfDoc();
+      $('btn-empty-blank').onclick = () => { syncNewPdfModal(); $('modal-new-pdf').classList.add('open'); };
       $('btn-empty-blank-img').onclick = () => createBlankImageDoc();
       $('btn-close-doc').onclick = async () => {
         clearTimeout(saveTimer);
         if (mode === 'pdf') await pdfStudio.destroyDoc();
-        else if (mode === 'image') {
-          imgEditor.baseCanvas.width = 0; imgEditor.baseCanvas.height = 0;
-          imgEditor.inkCanvas.width = 0; imgEditor.inkCanvas.height = 0;
-          imgEditor.annotations = [];
-        }
+        else if (mode === 'image') imgEditor.close();
         if (window.InksheetStore) await InksheetStore.clearSession();
         setMode('empty');
         toast(t('t_doc_closed'));
@@ -1489,8 +1575,8 @@
         }
       }, { passive: false });
 
-      /* Two-Finger Touch Pinch-Zoom & Pan Controller (Touchscreen Laptops, iPad, Android) */
-      function bindPinchZoom(container, getZoom, setZoom, getPreviewEl) {
+      /* Two-Finger Touch Pinch-Zoom & Pan Controller (live zoom % updates mid-pinch!) */
+      function bindPinchZoom(container, getZoom, setZoom, getPreviewEl, minZ = 0.4, maxZ = 3.0) {
         const touches = new Map();
         let pinch = null;
         container.addEventListener('pointerdown', (e) => {
@@ -1522,6 +1608,8 @@
             pinch.prevMx = mx;
             pinch.prevMy = my;
             pinch.ratio = Math.max(0.35, Math.min(3.5, dist / pinch.startDist));
+            const liveZoom = Math.max(minZ, Math.min(maxZ, pinch.startZoom * pinch.ratio));
+            $('zoom-lbl').textContent = Math.round(liveZoom * 100) + '%';
             if (pinch.el) {
               pinch.el.style.transformOrigin = 'center top';
               pinch.el.style.transform = `scale(${pinch.ratio.toFixed(3)})`;
@@ -1537,6 +1625,8 @@
             if (p.el) { p.el.style.transform = ''; p.el.style.transformOrigin = ''; }
             if (Math.abs(p.ratio - 1) > 0.04) {
               setZoom(p.startZoom * p.ratio);
+            } else {
+              $('zoom-lbl').textContent = Math.round(getZoom() * 100) + '%';
             }
           }
         };
@@ -1546,8 +1636,8 @@
       bindPinchZoom($('pdf-viewport'), () => pdfStudio.zoom, (z) => { pdfStudio.setZoom(z); scheduleSave(); }, () => {
         const p = pdfStudio.pages[pdfStudio.activePageIdx];
         return p ? $('pdf-viewport').querySelector(`[data-page-id="${p.id}"]`) : null;
-      });
-      bindPinchZoom($('img-stage'), () => imgEditor.zoom, (z) => imgEditor.setZoom(z), () => $('img-wrap'));
+      }, 0.4, 3.0);
+      bindPinchZoom($('img-stage'), () => imgEditor.zoom, (z) => imgEditor.setZoom(z), () => $('img-wrap'), 0.25, 4.0);
 
       /* Spacebar Hold-to-Pan */
       let spacePanActive = false;

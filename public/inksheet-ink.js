@@ -328,7 +328,9 @@
   }
 
   function isPalmTouch(ev) {
-    return ev.pointerType === 'touch' && ((ev.width && ev.width > 34) || (ev.height && ev.height > 34));
+    // Normal single fingers on ThinkPad/ChromeOS/Windows touchscreens often report 40-75px;
+    // only reject genuine resting palm contacts (> 96px).
+    return ev.pointerType === 'touch' && ((ev.width && ev.width > 96) || (ev.height && ev.height > 96));
   }
 
   /**
@@ -398,13 +400,21 @@
     return ta;
   }
 
-  // Global touch counter so two-finger pinch-zoom ALWAYS aborts stray single-finger ink
-  const globalActiveTouches = new Set();
+  // Leak-proof global touch tracker so two-finger pinch-zoom ALWAYS aborts stray single-finger ink
+  // while stale/lost touch IDs can never permanently block desktop touchscreen finger drawing.
+  const globalActiveTouches = new Map();
   const activeInkCancelers = new Set();
+  const pruneStaleTouches = () => {
+    const now = performance.now();
+    for (const [id, ts] of globalActiveTouches) {
+      if (now - ts > 6000) globalActiveTouches.delete(id);
+    }
+  };
   if (typeof window !== 'undefined') {
     window.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'touch') return;
-      globalActiveTouches.add(e.pointerId);
+      pruneStaleTouches();
+      globalActiveTouches.set(e.pointerId, performance.now());
       if (globalActiveTouches.size >= 2) {
         for (const cancelFn of activeInkCancelers) cancelFn();
       }
@@ -414,6 +424,13 @@
     };
     window.addEventListener('pointerup', dropTouch, { capture: true, passive: true });
     window.addEventListener('pointercancel', dropTouch, { capture: true, passive: true });
+    window.addEventListener('blur', () => globalActiveTouches.clear());
+    window.addEventListener('touchend', (e) => {
+      if (!e.touches || e.touches.length === 0) globalActiveTouches.clear();
+    }, { capture: true, passive: true });
+    window.addEventListener('touchcancel', (e) => {
+      if (!e.touches || e.touches.length === 0) globalActiveTouches.clear();
+    }, { capture: true, passive: true });
   }
 
   /**
@@ -489,6 +506,11 @@
     };
 
     canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
+    canvas.addEventListener('touchstart', (ev) => {
+      const ts = getState();
+      if (!ts || ts.tool === 'pan' || ts.tool === 'crop' || ts.palmReject) return;
+      if (ev.touches && ev.touches.length === 1) ev.preventDefault();
+    }, { passive: false });
 
     const runEraserAt = (mode, pt, radius) => {
       const cur = getList();
@@ -531,16 +553,18 @@
         return;
       }
 
-      if (!isPenEraser && ev.button && ev.button !== 0) return;
+      if (!isPenEraser && ev.pointerType === 'mouse' && ev.button && ev.button !== 0) return;
 
       // Palm rejection, edge-swipe guard & multi-touch pinch guard
       if (ev.pointerType === 'touch') {
         if (ev.clientX <= 24 || ev.clientX >= window.innerWidth - 24) return;
         if (ts.palmReject || isPalmTouch(ev)) return;
+        pruneStaleTouches();
         if (globalActiveTouches.size >= 2) {
           abortActiveTouch();
           return;
         }
+        ev.preventDefault();
       } else if (isPen) {
         ev.preventDefault();
       }
@@ -614,9 +638,12 @@
 
       const ts = getState();
       if (!ts) return;
-      if (ev.pointerType === 'touch' && globalActiveTouches.size >= 2) {
-        abortActiveTouch();
-        return;
+      if (ev.pointerType === 'touch') {
+        pruneStaleTouches();
+        if (globalActiveTouches.size >= 2) {
+          abortActiveTouch();
+          return;
+        }
       }
       const isEraser = (drawing ? activeTool : ts.tool) === 'eraser-stroke' || (drawing ? activeTool : ts.tool) === 'eraser-partial';
 
