@@ -437,6 +437,34 @@
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+    /* MaStudio-Style Fullscreen / Zen Mode */
+    html.zen-mode .topbar,
+    html.zen-mode .statusbar { display: none !important; }
+    html.zen-mode .studio.active { padding-top: env(safe-area-inset-top); }
+    #zen-exit-btn {
+      position: fixed;
+      bottom: max(14px, calc(env(safe-area-inset-bottom) + 12px));
+      right: 16px;
+      z-index: 130;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 999px;
+      border: 1px solid var(--line-strong);
+      background: var(--bg-nav);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: var(--ink);
+      font-size: 11.5px;
+      font-weight: 650;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
+    }
+    html.zen-mode #zen-exit-btn { display: inline-flex; }
+    #zen-exit-btn:hover { background: var(--card); }
+
     @media (max-width: 680px) {
       .topbar { padding: env(safe-area-inset-top) 8px 0; }
       .topbar-inner { gap: 4px; height: 46px; }
@@ -477,6 +505,9 @@
           </svg>
         </button>
         <button type="button" class="btn sq hide-xs" id="btn-keys" data-i18n-title="keys_title" title="快捷键 (?)">?</button>
+        <button type="button" class="btn sq" id="btn-fullscreen" data-i18n-title="fs_title" title="全屏模式 (F)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><path d="M9 3H5a2 2 0 0 0-2 2v4M15 3h4a2 2 0 0 1 2 2v4M9 21H5a2 2 0 0 1-2-2v-4M15 21h4a2 2 0 0 0 2-2v-4"/></svg>
+        </button>
         <button type="button" class="btn mini-lang" id="btn-lang" data-i18n="lang_btn" data-i18n-title="lang_title">EN</button>
         <button type="button" class="btn sq" id="btn-theme" data-i18n-title="theme_title" title="切换主题">◐</button>
       </div>
@@ -528,10 +559,10 @@
       </select>
       <div class="tb-sep"></div>
       <div class="tb-inline-pair">
-        <button type="button" class="btn" id="btn-pdf-undo" data-i18n="undo" title="Ctrl+Z">撤销</button>
-        <button type="button" class="btn" id="btn-pdf-redo" data-i18n="redo" title="Ctrl+Y">重做</button>
+        <button type="button" class="btn" id="btn-pdf-undo" data-i18n="undo" data-k="undo">撤销</button>
+        <button type="button" class="btn" id="btn-pdf-redo" data-i18n="redo" data-k="redo">重做</button>
       </div>
-      <button type="button" class="btn danger" id="btn-pdf-clear-ink" data-i18n="clear_ink" title="Shift+Delete">清墨迹</button>
+      <button type="button" class="btn danger" id="btn-pdf-clear-ink" data-i18n="clear_ink" data-k="clear">清墨迹</button>
       <div class="tb-sep"></div>
       <div class="tb-inline-pair">
         <button type="button" class="btn" id="btn-zoom-out" title="-">−</button>
@@ -789,9 +820,10 @@
       <strong style="font-size:14px;" data-i18n="keys_modal_title">快捷键</strong>
       <div class="keys-group">
         <div class="keys-sec" data-i18n="keys_global">通用</div>
-        <div class="key-row"><span data-i18n="key_undo">撤销 / 重做</span><span><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd></span></div>
-        <div class="key-row"><span data-i18n="key_del_last">删除最后一笔</span><span><kbd>Backspace</kbd> / <kbd>Del</kbd></span></div>
-        <div class="key-row"><span data-i18n="key_clear">清空当前页墨迹</span><kbd>Shift+Del</kbd></div>
+        <div class="key-row"><span data-i18n="key_undo">撤销 / 重做</span><span><kbd id="kbd-undo">Ctrl + Z</kbd> / <kbd id="kbd-redo">Ctrl + Y</kbd></span></div>
+        <div class="key-row"><span data-i18n="key_del_last">删除最后一笔</span><span id="kbd-del-wrap"><kbd>Backspace</kbd> / <kbd>Del</kbd></span></div>
+        <div class="key-row"><span data-i18n="key_clear">清空当前页墨迹</span><kbd id="kbd-clear">Shift + Del</kbd></div>
+        <div class="key-row"><span data-i18n="key_fs">全屏模式</span><kbd>F</kbd></div>
         <div class="key-row"><span data-i18n="key_bracket">增减笔刷 / 橡皮尺寸</span><span><kbd>[</kbd> / <kbd>]</kbd></span></div>
         <div class="key-row"><span data-i18n="key_colors">快速切换 1–9 色</span><kbd>1–9</kbd></div>
         <div class="keys-sec" data-i18n="keys_pdf">PDF 工具</div>
@@ -808,6 +840,11 @@
       <button type="button" class="btn" data-close="modal-keys" data-i18n="close">关闭</button>
     </div>
   </div>
+
+  <button type="button" id="zen-exit-btn">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px;"><path d="M9 3v4a2 2 0 0 1-2 2H3M15 3v4a2 2 0 0 0 2 2h4M9 21v-4a2 2 0 0 0-2-2H3M15 21v-4a2 2 0 0 1 2-2h4"/></svg>
+    <span data-i18n="fs_exit">退出全屏</span>
+  </button>
 
   <div class="toast" id="toast"></div>
 
@@ -1050,6 +1087,44 @@
       $('pop-opacity').oninput = (e) => syncOpacityUi(e.target.value);
       $('pop-eraser').oninput = (e) => syncEraserUi(e.target.value);
 
+      /* Platform-Adaptive Shortcut Labels (spaced around +) */
+      const isAppleDesktop = /Macintosh|Mac OS X|iPad/i.test(navigator.userAgent || '');
+      const K_UNDO = isAppleDesktop ? 'Cmd + Z' : 'Ctrl + Z';
+      const K_REDO = isAppleDesktop ? 'Cmd + Shift + Z' : 'Ctrl + Y';
+      const K_CLEAR = isAppleDesktop ? 'Shift + Delete' : 'Shift + Del';
+      const applyPlatformKeys = () => {
+        $('kbd-undo').textContent = K_UNDO;
+        $('kbd-redo').textContent = K_REDO;
+        $('kbd-clear').textContent = K_CLEAR;
+        if (isAppleDesktop) $('kbd-del-wrap').innerHTML = '<kbd>Delete</kbd>';
+        $('btn-pdf-undo').title = K_UNDO;
+        $('btn-pdf-redo').title = K_REDO;
+        $('btn-pdf-clear-ink').title = K_CLEAR;
+      };
+      applyPlatformKeys();
+
+      /* MaStudio-Style Fullscreen / Zen Mode */
+      const toggleFullscreen = (force) => {
+        const next = typeof force === 'boolean' ? force : !document.documentElement.classList.contains('zen-mode');
+        document.documentElement.classList.toggle('zen-mode', next);
+        if (next) {
+          $('thumb-rail').classList.add('collapsed');
+          if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+            document.documentElement.requestFullscreen().catch(() => {});
+          }
+        } else if (document.fullscreenElement && document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        }
+        return next;
+      };
+      $('btn-fullscreen').onclick = () => toggleFullscreen();
+      $('zen-exit-btn').onclick = () => toggleFullscreen(false);
+      document.addEventListener('fullscreenchange', () => {
+        if (!document.fullscreenElement && document.documentElement.classList.contains('zen-mode')) {
+          document.documentElement.classList.remove('zen-mode');
+        }
+      });
+
       /* Language / Dock / Theme / Mode */
       const applyLangRefresh = () => {
         InksheetI18n.applyDom(document);
@@ -1249,6 +1324,8 @@
       });
       $('btn-crop-apply').onclick = () => {
         imgEditor.applyCrop(Number($('crop-px-w').value || 0), Number($('crop-px-h').value || 0));
+        $('crop-px-w').value = '';
+        $('crop-px-h').value = '';
         $('btn-img-mode-ink').click();
         toast(t('t_crop_done'));
       };
@@ -1371,7 +1448,16 @@
 
         if (e.key === 'Escape') {
           colorPop.classList.remove('open');
-          document.querySelectorAll('.modal-bg.open').forEach((m) => m.classList.remove('open'));
+          const openModals = document.querySelectorAll('.modal-bg.open');
+          if (openModals.length) {
+            openModals.forEach((m) => m.classList.remove('open'));
+          } else if (document.documentElement.classList.contains('zen-mode')) {
+            toggleFullscreen(false);
+          }
+          return;
+        }
+        if (k === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          toggleFullscreen();
           return;
         }
         if (e.key === '?') {
@@ -1462,6 +1548,8 @@
         setLang,
         setDock,
         setPalmReject,
+        toggleFullscreen,
+        isFullscreen: () => document.documentElement.classList.contains('zen-mode'),
         setEraserRadius: syncEraserUi,
         setColor: syncColorUi,
         addCustomColor,

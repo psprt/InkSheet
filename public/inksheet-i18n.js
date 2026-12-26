@@ -21,6 +21,9 @@
       dock_left_title: '工具栏靠左',
       dock_top_title: '工具栏置顶',
       keys_title: '快捷键 (?)',
+      fs_title: '全屏模式 (F)',
+      fs_exit: '退出全屏',
+      key_fs: '全屏模式',
 
       thumbs: '页面',
       page_jump_title: '跳转页码',
@@ -170,6 +173,9 @@
       dock_left_title: 'Side toolbar',
       dock_top_title: 'Top toolbar',
       keys_title: 'Shortcuts (?)',
+      fs_title: 'Fullscreen (F)',
+      fs_exit: 'Exit Fullscreen',
+      key_fs: 'Fullscreen',
 
       thumbs: 'Pages',
       page_jump_title: 'Jump to page',

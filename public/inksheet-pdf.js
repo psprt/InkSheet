@@ -130,31 +130,46 @@
     }
 
     _pushUndo() {
-      const snap = this.pages.map((p) => JSON.parse(JSON.stringify(p.annotations || [])));
+      const snap = {};
+      for (const p of this.pages) {
+        snap[p.id] = JSON.parse(JSON.stringify(p.annotations || []));
+      }
       this.undoStack.push(snap);
       if (this.undoStack.length > 40) this.undoStack.shift();
       this.redoStack = [];
     }
 
-    undo() {
-      if (!this.undoStack.length) return false;
-      this.redoStack.push(this.pages.map((p) => JSON.parse(JSON.stringify(p.annotations || []))));
-      const snap = this.undoStack.pop();
-      snap.forEach((anns, i) => { if (this.pages[i]) this.pages[i].annotations = anns; });
+    _currentUndoSnap() {
+      const snap = {};
+      for (const p of this.pages) {
+        snap[p.id] = JSON.parse(JSON.stringify(p.annotations || []));
+      }
+      return snap;
+    }
+
+    _applyUndoSnap(snap) {
+      if (!snap) return;
+      for (const p of this.pages) {
+        if (Object.prototype.hasOwnProperty.call(snap, p.id)) {
+          p.annotations = snap[p.id];
+        }
+      }
       this._redrawLiveInk();
       this.renderThumbs();
       this._emitStats();
+    }
+
+    undo() {
+      if (!this.undoStack.length) return false;
+      this.redoStack.push(this._currentUndoSnap());
+      this._applyUndoSnap(this.undoStack.pop());
       return true;
     }
 
     redo() {
       if (!this.redoStack.length) return false;
-      this.undoStack.push(this.pages.map((p) => JSON.parse(JSON.stringify(p.annotations || []))));
-      const snap = this.redoStack.pop();
-      snap.forEach((anns, i) => { if (this.pages[i]) this.pages[i].annotations = anns; });
-      this._redrawLiveInk();
-      this.renderThumbs();
-      this._emitStats();
+      this.undoStack.push(this._currentUndoSnap());
+      this._applyUndoSnap(this.redoStack.pop());
       return true;
     }
 
@@ -281,8 +296,13 @@
     }
 
     setZoom(nextZoom) {
+      const vp = this.viewportEl;
+      const prevRatio = vp && vp.scrollHeight > 0 ? vp.scrollTop / vp.scrollHeight : 0;
       this.zoom = Math.max(0.4, Math.min(3.0, Number(nextZoom) || 1));
       this.renderLayout();
+      if (vp && prevRatio > 0) {
+        vp.scrollTop = Math.round(prevRatio * vp.scrollHeight);
+      }
       this._emitStats();
     }
 
@@ -435,12 +455,15 @@
       if (!this.pdfDoc) return;
       try {
         const pdfPage = await this.pdfDoc.getPage(p.srcIndex + 1);
+        if (!info.rendered) return;
         const vp = pdfPage.getViewport({ scale: this.zoom * dpr, rotation: (pdfPage.rotate + p.rotation) % 360 });
         const ctx = info.pdfCanvas.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, info.pdfCanvas.width, info.pdfCanvas.height);
         const task = pdfPage.render({ canvasContext: ctx, viewport: vp });
         info.renderTask = task;
         await task.promise;
-        info.renderTask = null;
+        if (info.renderTask === task) info.renderTask = null;
       } catch (_) {}
       if (info.rendered) info.inkCtrl.redraw();
       this._emitStats();
@@ -666,13 +689,18 @@
               const isHL = ann.tool === 'highlighter';
               const op = isHL ? (ann.opacity ?? 0.36) : (ann.opacity ?? 1);
               const thick = isHL ? Math.max(6, lw * 3.4) : lw;
-              for (let i = 1; i < ann.points.length; i++) {
-                const a = ann.points[i - 1], b = ann.points[i];
-                outPage.drawLine({
-                  start: mapPt(a.x, a.y),
-                  end: mapPt(b.x, b.y),
-                  thickness: thick, color, opacity: op
-                });
+              if (ann.points.length === 1) {
+                const pt = mapPt(ann.points[0].x, ann.points[0].y);
+                outPage.drawCircle({ x: pt.x, y: pt.y, size: Math.max(0.8, thick / 2), color, opacity: op });
+              } else {
+                for (let i = 1; i < ann.points.length; i++) {
+                  const a = ann.points[i - 1], b = ann.points[i];
+                  outPage.drawLine({
+                    start: mapPt(a.x, a.y),
+                    end: mapPt(b.x, b.y),
+                    thickness: thick, color, opacity: op
+                  });
+                }
               }
             } else if (ann.tool === 'line' || ann.tool === 'arrow') {
               outPage.drawLine({
@@ -718,7 +746,7 @@
               const fs = Math.max(10, Math.round((ann.fontSize || 0.026) * baseUnit));
               const rawText = String(ann.text);
               if (effRot === 0 && !hasNonLatin1(rawText) && !rawText.includes('\n')) {
-                outPage.drawText(rawText, { x: ann.x * W, y: (1 - ann.y) * H, size: fs, color, opacity: ann.opacity ?? 1 });
+                outPage.drawText(rawText, { x: ann.x * W, y: Math.max(0, (1 - ann.y) * H - fs * 0.9), size: fs, color, opacity: ann.opacity ?? 1 });
               } else {
                 const lines = rawText.split('\n');
                 const tc = document.createElement('canvas');
@@ -728,13 +756,14 @@
                 tx.font = `600 ${fontPx}px -apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif`;
                 const maxW = lines.reduce((m, ln) => Math.max(m, tx.measureText(ln).width), 16);
                 tc.width = Math.max(12, Math.ceil(maxW + 18));
-                tc.height = Math.max(12, Math.ceil(lines.length * lineH + fontPx * 0.35));
+                tc.height = Math.max(12, Math.ceil(lines.length * lineH + fontPx * 0.25));
                 tx.font = `600 ${fontPx}px -apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif`;
+                tx.textBaseline = 'top';
                 tx.fillStyle = ann.color || '#DC2626';
-                lines.forEach((ln, idx) => tx.fillText(ln, 6, fontPx * 1.0 + idx * lineH));
+                lines.forEach((ln, idx) => tx.fillText(ln, 6, 4 + idx * lineH));
                 const dwPt = tc.width / 3;
                 const dhPt = tc.height / 3;
-                await drawDisplayRectImage(tc, ann.x, Math.max(0, ann.y - fs / Math.max(1, dispH)), dwPt, dhPt, ann.opacity ?? 1);
+                await drawDisplayRectImage(tc, ann.x, ann.y, dwPt, dhPt, ann.opacity ?? 1);
                 tc.width = 0; tc.height = 0;
               }
             }

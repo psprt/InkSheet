@@ -42,21 +42,38 @@
     if (ann.tool === 'line' || ann.tool === 'arrow') {
       return distPointToSeg(nx, ny, ann.x1, ann.y1, ann.x2, ann.y2) <= radius;
     }
-    if (ann.tool === 'rect' || ann.tool === 'ellipse') {
-      const minX = Math.min(ann.x1, ann.x2) - radius;
-      const maxX = Math.max(ann.x1, ann.x2) + radius;
-      const minY = Math.min(ann.y1, ann.y2) - radius;
-      const maxY = Math.max(ann.y1, ann.y2) + radius;
-      return nx >= minX && nx <= maxX && ny >= minY && ny <= maxY;
+    if (ann.tool === 'rect') {
+      const minX = Math.min(ann.x1, ann.x2);
+      const maxX = Math.max(ann.x1, ann.x2);
+      const minY = Math.min(ann.y1, ann.y2);
+      const maxY = Math.max(ann.y1, ann.y2);
+      return (
+        distPointToSeg(nx, ny, minX, minY, maxX, minY) <= radius ||
+        distPointToSeg(nx, ny, maxX, minY, maxX, maxY) <= radius ||
+        distPointToSeg(nx, ny, maxX, maxY, minX, maxY) <= radius ||
+        distPointToSeg(nx, ny, minX, maxY, minX, minY) <= radius
+      );
+    }
+    if (ann.tool === 'ellipse') {
+      const cx = (ann.x1 + ann.x2) * 0.5;
+      const cy = (ann.y1 + ann.y2) * 0.5;
+      const rx = Math.max(1e-4, Math.abs(ann.x2 - ann.x1) * 0.5);
+      const ry = Math.max(1e-4, Math.abs(ann.y2 - ann.y1) * 0.5);
+      const dx = (nx - cx) / rx;
+      const dy = (ny - cy) / ry;
+      const normDist = Math.hypot(dx, dy);
+      if (normDist < 1e-4) return Math.min(rx, ry) <= radius;
+      const px = cx + (dx / normDist) * rx;
+      const py = cy + (dy / normDist) * ry;
+      return Math.hypot(nx - px, ny - py) <= radius;
     }
     if (ann.tool === 'text') {
       const lines = String(ann.text || '').split('\n');
       const maxLen = lines.reduce((m, ln) => Math.max(m, ln.length), 1);
       const fs = ann.fontSize || 0.028;
       const w = Math.max(0.06, maxLen * fs * 0.65);
-      const hTop = fs * 1.1;
-      const hBot = Math.max(0, lines.length - 1) * fs * 1.25 + fs * 0.35;
-      return nx >= ann.x - radius && nx <= ann.x + w + radius && ny >= ann.y - hTop - radius && ny <= ann.y + hBot + radius;
+      const totalH = Math.max(fs * 1.25, lines.length * fs * 1.25);
+      return nx >= ann.x - radius && nx <= ann.x + w + radius && ny >= ann.y - radius && ny <= ann.y + totalH + radius;
     }
     return false;
   }
@@ -263,7 +280,7 @@
           ctx.fillStyle = ann.color || '#DC2626';
           const fs = Math.max(12, Math.round((ann.fontSize || 0.026) * baseUnit));
           ctx.font = `600 ${fs}px -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif`;
-          ctx.textBaseline = 'alphabetic';
+          ctx.textBaseline = 'top';
           const lines = String(ann.text || '').split('\n');
           lines.forEach((ln, idx) => ctx.fillText(ln, ann.x * w, ann.y * h + idx * fs * 1.25));
         }
@@ -313,7 +330,7 @@
     ta.rows = 1;
     ta.placeholder = (global.InksheetI18n && global.InksheetI18n.t('inline_ph')) || '输入文字…';
     ta.style.left = `${Math.min(82, pt.x * 100)}%`;
-    ta.style.top = `${Math.max(1, Math.min(88, pt.y * 100 - 3))}%`;
+    ta.style.top = `${Math.max(0, Math.min(88, pt.y * 100))}%`;
     ta.style.color = ts.color || '#DC2626';
     ta.style.fontSize = `${fontPx}px`;
 

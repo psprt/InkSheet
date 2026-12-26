@@ -426,9 +426,11 @@
           x = Math.max(0, Math.min(1 - w, x + dx));
           y = Math.max(0, Math.min(1 - h, y + dy));
         } else {
-          if (hd.includes('w')) { const nx = Math.max(0, Math.min(x + w - 0.05, x + dx)); w += (x - nx); x = nx; }
+          const right0 = drag.start.x + drag.start.w;
+          const bottom0 = drag.start.y + drag.start.h;
+          if (hd.includes('w')) { const nx = Math.max(0, Math.min(right0 - 0.05, x + dx)); w = right0 - nx; x = nx; }
           if (hd.includes('e')) { w = Math.max(0.05, Math.min(1 - x, w + dx)); }
-          if (hd.includes('n')) { const ny = Math.max(0, Math.min(y + h - 0.05, y + dy)); h += (y - ny); y = ny; }
+          if (hd.includes('n')) { const ny = Math.max(0, Math.min(bottom0 - 0.05, y + dy)); h = bottom0 - ny; y = ny; }
           if (hd.includes('s')) { h = Math.max(0.05, Math.min(1 - y, h + dy)); }
 
           if (this.cropRatio && this.baseCanvas.width && this.baseCanvas.height) {
@@ -437,9 +439,16 @@
             if (verticalOnly) {
               w = h * normAspect;
               if (x + w > 1) { w = 1 - x; h = w / normAspect; }
+              if (hd === 'n') y = bottom0 - h;
             } else {
               h = w / normAspect;
-              if (y + h > 1) { h = 1 - y; w = h * normAspect; }
+              if (hd.includes('n')) {
+                if (bottom0 - h < 0) { h = bottom0; w = h * normAspect; if (hd.includes('w')) x = right0 - w; }
+                y = bottom0 - h;
+              } else if (y + h > 1) {
+                h = 1 - y; w = h * normAspect;
+                if (hd.includes('w')) x = right0 - w;
+              }
             }
           }
         }
