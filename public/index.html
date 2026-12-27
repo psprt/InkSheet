@@ -307,7 +307,6 @@
 
     /* Contextual visibility by active document type */
     .studio[data-doc="empty"] .toolbar,
-    .studio[data-doc="empty"] .tb-edge-tab,
     .studio[data-doc="empty"] .pdf-body,
     .studio[data-doc="empty"] .img-stage { display: none !important; }
     .studio[data-doc="pdf"] .empty-stage,
@@ -451,30 +450,6 @@
     html[data-tb-autohide="1"]:not(.tb-peek) .toolbar > * {
       pointer-events: none !important;
     }
-    .tb-edge-tab {
-      display: none;
-      position: fixed;
-      top: calc(48px + env(safe-area-inset-top));
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 44;
-      width: 58px; height: 18px; padding: 0;
-      border-radius: 0 0 10px 10px;
-      border: 1px solid var(--line-strong);
-      border-top: none;
-      background: var(--bg-nav);
-      backdrop-filter: blur(14px) saturate(180%);
-      -webkit-backdrop-filter: blur(14px) saturate(180%);
-      color: var(--accent);
-      cursor: pointer;
-      align-items: center; justify-content: center;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
-      transition: opacity 0.2s ease, transform 0.2s ease;
-    }
-    .tb-edge-tab:hover { background: var(--card); }
-    html[data-tb-autohide="1"]:not(.tb-peek):not(.zen-mode):not([data-doc-empty="1"]) .tb-edge-tab {
-      display: inline-flex;
-    }
     html[data-dock="top"][data-tb-autohide="0"] .pdf-viewport,
     html[data-dock="top"][data-tb-autohide="0"] .img-stage {
       padding-top: calc(98px + env(safe-area-inset-top));
@@ -504,15 +479,6 @@
       html[data-dock="left"][data-tb-autohide="1"]:not(.tb-peek) .toolbar {
         transform: translateX(calc(-100% - 16px));
       }
-      html[data-dock="left"] .tb-edge-tab {
-        top: 50%; left: 0;
-        transform: translateY(-50%);
-        width: 20px; height: 64px;
-        border-radius: 0 10px 10px 0;
-        border-top: 1px solid var(--line-strong);
-        border-left: none;
-      }
-      html[data-dock="left"] .tb-edge-tab svg { transform: rotate(-90deg); }
       html[data-dock="left"] .pdf-viewport,
       html[data-dock="left"] .img-stage {
         padding-top: calc(58px + env(safe-area-inset-top));
@@ -1016,7 +982,6 @@
     /* True Zen Mode — hide all UI chrome & buttons, show only floating Exit Zen pill */
     html.zen-mode .topbar,
     html.zen-mode .toolbar,
-    html.zen-mode .tb-edge-tab,
     html.zen-mode .thumb-rail-wrap,
     html.zen-mode .thumb-backdrop,
     html.zen-mode .pdf-crop-bar,
@@ -1071,7 +1036,6 @@
         top: calc(46px + env(safe-area-inset-top));
         padding: 7px 8px; gap: 6px; -webkit-overflow-scrolling: touch;
       }
-      .tb-edge-tab { top: calc(46px + env(safe-area-inset-top)); }
       .toolbar .btn { height: 32px; padding: 0 10px; font-size: 12px; }
       .toolbar .icon-picker-btn { height: 32px; min-width: 38px; }
       .toolbar .swatch-group { height: 32px; }
@@ -1274,11 +1238,6 @@
         </div>
       </div>
     </div>
-
-    <!-- Edge Handle for Auto-Hidden Toolbar Reveal -->
-    <button type="button" class="tb-edge-tab" id="tb-edge-tab" data-i18n-title="tb_show_title" title="展开工具栏" aria-label="Show toolbar">
-      <svg viewBox="0 0 16 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:8px;"><path d="M2 2.5l6 5 6-5"/></svg>
-    </button>
 
     <!-- PDF Canvas Area (thumb-rail collapsed by default!) -->
     <div class="pdf-body" id="pdf-body">
@@ -2256,7 +2215,6 @@
 
       /* Toolbar Auto-Hide / Pin + Edge Hover & Touch Gesture Reveal */
       const mainToolbar = $('main-toolbar');
-      const tbEdgeTab = $('tb-edge-tab');
       let tbHideTimer = 0;
       let tbInteracting = false;
       const isTbAutoHide = () => document.documentElement.getAttribute('data-tb-autohide') === '1';
@@ -2298,12 +2256,6 @@
         if (showToast) toast(t(auto ? 't_tb_autohide_on' : 't_tb_autohide_off'));
       };
       $('btn-tb-pin').onclick = () => setToolbarAutoHide(!isTbAutoHide(), true);
-      tbEdgeTab.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (document.documentElement.classList.contains('tb-peek')) hideTbPeekNow();
-        else showTbPeek();
-      });
-      tbEdgeTab.addEventListener('mouseenter', showTbPeek);
       mainToolbar.addEventListener('mouseenter', showTbPeek);
       mainToolbar.addEventListener('mouseleave', hideTbPeekSoon);
       mainToolbar.addEventListener('pointerdown', () => { tbInteracting = true; clearTimeout(tbHideTimer); }, true);
@@ -2336,7 +2288,7 @@
             } else if (!tbHideTimer) hideTbPeekSoon();
           }
         } else {
-          if (e.clientY >= tbH - 2 && e.clientY <= tbH + 14) showTbPeek();
+          if (e.clientY >= 0 && e.clientY <= tbH + 18) showTbPeek();
           else if (isOpen) {
             const r = mainToolbar.getBoundingClientRect();
             if (e.clientY >= r.top - 10 && e.clientY <= r.bottom + 10) {
@@ -2360,8 +2312,8 @@
         const tbH = (topbarEl ? topbarEl.getBoundingClientRect().bottom : 48);
         const isOpen = document.documentElement.classList.contains('tb-peek');
         if (!isOpen) {
-          if (isLeft && t0.clientX <= 34) tbSwipe = { dir: 'open-left', sx: t0.clientX, sy: t0.clientY };
-          else if (!isLeft && t0.clientY >= tbH - 6 && t0.clientY <= tbH + 34) tbSwipe = { dir: 'open-top', sx: t0.clientX, sy: t0.clientY };
+          if (isLeft && t0.clientX <= 38) tbSwipe = { dir: 'open-left', sx: t0.clientX, sy: t0.clientY };
+          else if (!isLeft && t0.clientY >= 0 && t0.clientY <= tbH + 40) tbSwipe = { dir: 'open-top', sx: t0.clientX, sy: t0.clientY };
           else tbSwipe = null;
         } else if (mainToolbar.contains(e.target)) {
           tbSwipe = { dir: isLeft ? 'close-left' : 'close-top', sx: t0.clientX, sy: t0.clientY };
@@ -2383,7 +2335,7 @@
       // Tap outside toolbar on canvas closes peeked toolbar
       document.addEventListener('pointerdown', (e) => {
         if (isTbAutoHide() && document.documentElement.classList.contains('tb-peek')) {
-          if (!e.target.closest('#main-toolbar, #tb-edge-tab, #btn-tb-pin, #color-popover, #width-popover, #eraser-popover, #trans-popover')) {
+          if (!e.target.closest('#main-toolbar, #btn-tb-pin, #color-popover, #width-popover, #eraser-popover, #trans-popover')) {
             hideTbPeekNow();
           }
         }
