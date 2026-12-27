@@ -246,7 +246,13 @@
       t_office_done: '已导出 {name}',
       t_office_imported: '已转换并打开 {name}',
       rename_hint: '点击改名',
-      t_renamed: '已重命名为 {name}'
+      t_renamed: '已重命名为 {name}',
+      tb_autohide_title: '自动折叠工具栏 (\\)',
+      tb_pin_title: '固定工具栏 (\\)',
+      tb_show_title: '展开工具栏',
+      key_tb_autohide: '固定 / 自动折叠工具栏',
+      t_tb_autohide_on: '已开启工具栏自动折叠',
+      t_tb_autohide_off: '已固定工具栏'
     },
     en: {
       mode_pdf: 'PDF',
@@ -483,7 +489,13 @@
       t_office_done: 'Exported {name}',
       t_office_imported: 'Converted & opened {name}',
       rename_hint: 'Click to rename',
-      t_renamed: 'Renamed to {name}'
+      t_renamed: 'Renamed to {name}',
+      tb_autohide_title: 'Auto-hide toolbar (\\)',
+      tb_pin_title: 'Pin toolbar (\\)',
+      tb_show_title: 'Show toolbar',
+      key_tb_autohide: 'Pin / Auto-hide toolbar',
+      t_tb_autohide_on: 'Toolbar auto-hide enabled',
+      t_tb_autohide_off: 'Toolbar pinned'
     }
   };
 
