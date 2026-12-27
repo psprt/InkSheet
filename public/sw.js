@@ -1,4 +1,4 @@
-const CACHE = 'inksheet-shell-v13';
+const CACHE = 'inksheet-shell-v14';
 const SHELL = [
   './',
   './index.html',
@@ -14,7 +14,10 @@ const SHELL = [
   './vendor/pdf.min.mjs',
   './vendor/pdf.worker.min.mjs',
   './manifest.webmanifest',
-  './icon.svg'
+  './icon.svg',
+  './apple-touch-icon.png',
+  './icon-192.png',
+  './icon-512.png'
 ];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting()));

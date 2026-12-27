@@ -244,7 +244,9 @@
       office_import_hint: '也可直接拖入画布自动转换并进入编辑',
       t_office_busy: '正在转换...',
       t_office_done: '已导出 {name}',
-      t_office_imported: '已转换并打开 {name}'
+      t_office_imported: '已转换并打开 {name}',
+      rename_hint: '点击改名',
+      t_renamed: '已重命名为 {name}'
     },
     en: {
       mode_pdf: 'PDF',
@@ -479,7 +481,9 @@
       office_import_hint: 'Or drop files onto canvas to auto-convert',
       t_office_busy: 'Converting...',
       t_office_done: 'Exported {name}',
-      t_office_imported: 'Converted & opened {name}'
+      t_office_imported: 'Converted & opened {name}',
+      rename_hint: 'Click to rename',
+      t_renamed: 'Renamed to {name}'
     }
   };
 

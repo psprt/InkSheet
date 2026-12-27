@@ -6,10 +6,12 @@
   <title>InkSheet</title>
   <meta name="description" content="InkSheet — Local PDF vector ink & image editor" />
   <meta name="theme-color" id="meta-theme" content="#F7F6F2" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="InkSheet" />
-  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <script>
@@ -18,6 +20,8 @@
         var s = localStorage.getItem('inksheet_theme');
         var dark = s ? s === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
         document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+        var mt = document.getElementById('meta-theme');
+        if (mt) mt.setAttribute('content', dark ? '#0B0D12' : '#F7F6F2');
         var lg = localStorage.getItem('inksheet_lang');
         if (lg === 'en' || lg === 'zh') {
           document.documentElement.setAttribute('data-lang', lg);
@@ -75,7 +79,7 @@
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
-      margin: 0; padding: 0; height: 100dvh; overflow: hidden;
+      margin: 0; padding: 0; height: 100dvh; overflow: hidden; overscroll-behavior: none;
       background: var(--bg); color: var(--ink); font-family: var(--sans);
       display: flex; flex-direction: column;
     }
@@ -110,6 +114,16 @@
     #status-left {
       min-width: 0; flex: 0 1 auto; max-width: 240px;
       overflow: hidden; text-overflow: clip; white-space: nowrap;
+      border-radius: 4px; padding: 0 3px;
+    }
+    .status-chip.has-doc #status-left { cursor: text; }
+    .status-chip.has-doc #status-left:hover { background: var(--surface-2); color: var(--ink); }
+    .status-rename-inp {
+      width: 210px; max-width: 48vw; height: 20px; padding: 0 6px;
+      border-radius: 5px; border: 1px solid var(--accent);
+      background: var(--card); color: var(--ink);
+      font-family: var(--mono); font-size: 11px; outline: none;
+      flex: 0 1 auto; min-width: 90px;
     }
     .status-meta {
       flex-shrink: 0; white-space: nowrap; opacity: 0.78;
@@ -431,6 +445,7 @@
     }
     .trans-popover {
       position: fixed; z-index: 115; width: 272px;
+      max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto;
       background: var(--card); color: var(--ink);
       border: 1px solid var(--line-strong); border-radius: 14px;
       padding: 12px; display: none; flex-direction: column; gap: 9px;
@@ -524,6 +539,7 @@
     /* Color & Brush Popover */
     .popover {
       position: fixed; z-index: 110; width: 256px;
+      max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto;
       background: var(--card); color: var(--ink);
       border: 1px solid var(--line-strong); border-radius: 14px;
       padding: 12px; display: none; flex-direction: column; gap: 10px;
@@ -576,7 +592,9 @@
     }
     .modal-bg.open { display: flex; }
     .modal {
-      width: 100%; max-width: 400px;
+      width: 100%; max-width: min(400px, calc(100vw - 20px));
+      max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+      overflow-y: auto;
       background: var(--card); color: var(--ink);
       border: 1px solid var(--line-strong); border-radius: 16px;
       padding: 16px; display: flex; flex-direction: column; gap: 11px;
@@ -668,8 +686,14 @@
       .nav-right .btn { height: 27px; padding: 0 8px; font-size: 11.5px; }
       .nav-right .btn.sq { width: 27px; padding: 0; }
       .nav-right .btn.mini-lang { min-width: 30px; padding: 0 6px; font-size: 10.5px; }
-      .toolbar { padding: 5px 8px; }
-      .pdf-viewport { padding: 10px 8px; gap: 12px; }
+      .toolbar { padding: 6px 8px; gap: 6px; -webkit-overflow-scrolling: touch; }
+      .toolbar .btn { height: 32px; padding: 0 10px; font-size: 12px; }
+      .toolbar .icon-picker-btn { height: 32px; min-width: 38px; }
+      .toolbar .swatch { width: 22px; height: 22px; }
+      .toolbar .color-trigger { width: 28px; height: 28px; }
+      .pdf-viewport { padding: 10px 8px max(18px, calc(env(safe-area-inset-bottom) + 14px)); gap: 12px; }
+      .img-stage { padding: 10px 8px max(18px, calc(env(safe-area-inset-bottom) + 14px)); }
+      .thumb-rail { padding-bottom: max(18px, calc(env(safe-area-inset-bottom) + 14px)); }
       .thumb-rail-wrap { position: absolute; left: 0; top: 0; bottom: 0; z-index: 20; box-shadow: 8px 0 28px rgba(0, 0, 0, 0.2); }
       .hide-xs { display: none !important; }
     }
@@ -1341,7 +1365,71 @@
         return best;
       }
 
+      let _renameInpEl = null;
+      function cancelInlineRename() {
+        if (_renameInpEl) { _renameInpEl.remove(); _renameInpEl = null; }
+        $('status-left').style.display = '';
+      }
+      function startInlineRename() {
+        if (mode === 'empty' || _renameInpEl) return;
+        const nameEl = $('status-left');
+        const chip = $('status-chip');
+        const raw = mode === 'pdf'
+          ? (pdfStudio.fileName || 'document.pdf')
+          : (imgEditor.fileName || 'image.png');
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.id = 'status-rename-inp';
+        inp.className = 'status-rename-inp';
+        inp.value = raw;
+        inp.setAttribute('aria-label', t('rename_hint'));
+        nameEl.style.display = 'none';
+        chip.insertBefore(inp, nameEl.nextSibling);
+        _renameInpEl = inp;
+        const dotIdx = raw.lastIndexOf('.');
+        inp.focus();
+        inp.setSelectionRange(0, dotIdx > 0 ? dotIdx : raw.length);
+
+        let done = false;
+        const commit = () => {
+          if (done) return; done = true;
+          let next = inp.value.replace(/[\\/:*?"<>|]/g, '').trim();
+          cancelInlineRename();
+          if (!next || next === raw) { renderStatusChip(); return; }
+          if (mode === 'pdf') {
+            if (!/\.pdf$/i.test(next)) next += '.pdf';
+            pdfStudio.fileName = next;
+            if (lastPdfStats) lastPdfStats.fileName = next;
+          } else if (mode === 'image') {
+            const origExtMatch = raw.match(/\.([a-zA-Z0-9]+)$/);
+            const fallbackExt = origExtMatch ? '.' + origExtMatch[1] : '.png';
+            if (!/\.[a-zA-Z0-9]{2,5}$/.test(next)) next += fallbackExt;
+            imgEditor.fileName = next;
+          }
+          renderStatusChip();
+          scheduleSave();
+          toast(t('t_renamed', { name: next }));
+        };
+        const abort = () => {
+          if (done) return; done = true;
+          cancelInlineRename();
+          renderStatusChip();
+        };
+        inp.addEventListener('keydown', (ev) => {
+          ev.stopPropagation();
+          if (ev.key === 'Enter') { ev.preventDefault(); commit(); }
+          else if (ev.key === 'Escape') { ev.preventDefault(); abort(); }
+        });
+        inp.addEventListener('blur', commit);
+      }
+      $('status-left').addEventListener('click', (e) => {
+        if (mode === 'empty') return;
+        e.stopPropagation();
+        startInlineRename();
+      });
+
       function renderStatusChip() {
+        if (_renameInpEl) return;
         const chip = $('status-chip');
         const nameEl = $('status-left');
         const metaEl = $('status-meta');
@@ -1352,15 +1440,18 @@
           rawName = lastPdfStats.fileName || '';
           metaEl.textContent = t('status_pdf_meta', { pages: lastPdfStats.pageCount, ink: lastPdfStats.inkCount });
           chip.setAttribute('title', rawName);
+          nameEl.setAttribute('title', `${rawName} — ${t('rename_hint')}`);
         } else if (mode === 'image' && imgEditor.baseCanvas.width) {
           const info = imgEditor.getInfo();
           rawName = info.fileName || '';
           metaEl.textContent = t('status_img_meta', { w: info.width, h: info.height, ink: info.inkCount });
           chip.setAttribute('title', rawName);
+          nameEl.setAttribute('title', `${rawName} — ${t('rename_hint')}`);
         } else {
           nameEl.textContent = t('status_ready');
           metaEl.textContent = '';
           chip.removeAttribute('title');
+          nameEl.removeAttribute('title');
           return;
         }
         const metaVisible = getComputedStyle(metaEl).display !== 'none';
@@ -1385,6 +1476,9 @@
         _statusResizeRaf = requestAnimationFrame(() => {
           _statusResizeRaf = 0;
           renderStatusChip();
+          if (activePopover && activePopover.classList.contains('open') && activePopoverAnchor) {
+            positionPopoverAtAnchor(activePopover, activePopoverAnchor);
+          }
         });
       });
 
@@ -1492,6 +1586,7 @@
         const doc = await PDFDocument.create();
         doc.addPage([widthPt, heightPt]);
         await pdfStudio.loadBytes(await doc.save(), 'blank.pdf');
+        if (window.innerWidth <= 680) pdfStudio.fitWidth();
         $('thumb-rail-wrap').classList.add('collapsed');
         $('btn-toggle-thumbs').classList.remove('active');
         setMode('pdf');
@@ -1517,6 +1612,7 @@
         const imgs = files.filter((f) => f.type.startsWith('image/'));
         if (pdfs.length) {
           await pdfStudio.loadBytes(new Uint8Array(await pdfs[0].arrayBuffer()), pdfs[0].name);
+          if (window.innerWidth <= 680) pdfStudio.fitWidth();
           $('thumb-rail-wrap').classList.add('collapsed');
           $('btn-toggle-thumbs').classList.remove('active');
           setMode('pdf');
@@ -1673,23 +1769,39 @@
       const colorPop = $('color-popover');
       const widthPop = $('width-popover');
       const eraserPop = $('eraser-popover');
+      let activePopover = null;
+      let activePopoverAnchor = null;
       const closeAllPopovers = () => {
         colorPop.classList.remove('open');
         widthPop.classList.remove('open');
         eraserPop.classList.remove('open');
         $('trans-popover').classList.remove('open');
+        activePopover = null;
+        activePopoverAnchor = null;
       };
       const positionPopoverAtAnchor = (pop, anchorEl) => {
+        if (!pop || !anchorEl) return;
+        activePopover = pop;
+        activePopoverAnchor = anchorEl;
         const r = anchorEl.getBoundingClientRect();
-        const pw = pop.offsetWidth || 168, ph = pop.offsetHeight || 48;
+        const pr = pop.getBoundingClientRect();
+        const pw = pr.width || pop.offsetWidth || 168;
+        const ph = pr.height || pop.offsetHeight || 48;
+        const vh = window.innerHeight;
+        const vw = window.innerWidth;
         let left = r.left, top = r.bottom + 6;
-        if (document.documentElement.getAttribute('data-dock') === 'left' && window.innerWidth > 680) {
-          left = r.right + 8; top = r.top;
+        if (document.documentElement.getAttribute('data-dock') === 'left' && vw > 680) {
+          left = r.right + 8;
+          top = r.top;
+          if (top + ph > vh - 10) top = Math.max(8, vh - ph - 10);
+        } else {
+          if (top + ph > vh - 10 && r.top - ph - 6 >= 8) top = r.top - ph - 6;
+          else if (top + ph > vh - 10) top = Math.max(8, vh - ph - 10);
         }
-        left = Math.max(8, Math.min(window.innerWidth - pw - 8, left));
-        top = Math.max(8, Math.min(window.innerHeight - ph - 8, top));
-        pop.style.left = `${left}px`;
-        pop.style.top = `${top}px`;
+        left = Math.max(8, Math.min(vw - pw - 8, left));
+        top = Math.max(8, Math.min(vh - ph - 8, top));
+        pop.style.left = `${Math.round(left)}px`;
+        pop.style.top = `${Math.round(top)}px`;
       };
       const openColorPopover = (anchorEl) => {
         const wasOpen = colorPop.classList.contains('open');
@@ -1698,6 +1810,7 @@
         renderColorPopover();
         colorPop.classList.add('open');
         positionPopoverAtAnchor(colorPop, anchorEl);
+        requestAnimationFrame(() => positionPopoverAtAnchor(colorPop, anchorEl));
       };
       $('btn-color-pop').onclick = (e) => { e.stopPropagation(); openColorPopover(e.currentTarget); };
       $('btn-width-picker').onclick = (e) => {
@@ -1707,6 +1820,7 @@
         if (wasOpen) return;
         widthPop.classList.add('open');
         positionPopoverAtAnchor(widthPop, e.currentTarget);
+        requestAnimationFrame(() => positionPopoverAtAnchor(widthPop, e.currentTarget));
       };
       $('btn-eraser-picker').onclick = (e) => {
         e.stopPropagation();
@@ -1715,7 +1829,16 @@
         if (wasOpen) return;
         eraserPop.classList.add('open');
         positionPopoverAtAnchor(eraserPop, e.currentTarget);
+        requestAnimationFrame(() => positionPopoverAtAnchor(eraserPop, e.currentTarget));
       };
+      const transDetailsEl = $('trans-popover').querySelector('details');
+      if (transDetailsEl) {
+        transDetailsEl.addEventListener('toggle', () => {
+          if (activePopover === $('trans-popover') && activePopoverAnchor) {
+            requestAnimationFrame(() => positionPopoverAtAnchor(activePopover, activePopoverAnchor));
+          }
+        });
+      }
       document.querySelectorAll('#width-popover .size-opt').forEach((b) => {
         b.onclick = () => { syncWidthUi(b.dataset.w); widthPop.classList.remove('open'); };
       });
@@ -1804,6 +1927,8 @@
       $('btn-theme').onclick = () => {
         const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
         document.documentElement.setAttribute('data-theme', next);
+        const mt = $('meta-theme');
+        if (mt) mt.setAttribute('content', next === 'dark' ? '#0B0D12' : '#F7F6F2');
         try { localStorage.setItem('inksheet_theme', next); } catch (_) {}
       };
 
@@ -1909,21 +2034,92 @@
       document.addEventListener('wheel', (e) => {
         if ((e.ctrlKey || e.metaKey) && mode !== 'empty') {
           e.preventDefault();
-          const dy = Math.max(-60, Math.min(60, e.deltaY));
-          const factor = Math.exp(-dy * 0.008);
+          const dy = Math.max(-80, Math.min(80, e.deltaY));
+          const factor = Math.exp(-dy * 0.01);
           const anchor = { clientX: e.clientX, clientY: e.clientY };
           if (mode === 'image') imgEditor.setZoom(imgEditor.zoom * factor, anchor);
           else { pdfStudio.setZoom(pdfStudio.zoom * factor, anchor); scheduleSave(); }
         }
       }, { passive: false, capture: true });
 
-      /* Authoritative All-Page Two-Finger Touch Pinch-Zoom (zero-flash, focal-point anchored) */
+      /* Authoritative All-Page Two-Finger Touch & macOS Safari Trackpad Pinch-Zoom */
+      let _activeGestureCtrl = null;
       function bindPinchZoom(container, getZoom, setZoom, getPreviewEl, captureFocal, minZ = 0.25, maxZ = 4.0) {
         let pinch = null;
-        const blockGesture = (e) => e.preventDefault();
-        container.addEventListener('gesturestart', blockGesture, { passive: false });
-        container.addEventListener('gesturechange', blockGesture, { passive: false });
-        container.addEventListener('gestureend', blockGesture, { passive: false });
+        let gest = null;
+
+        const startGesture = (e) => {
+          if (pinch) return;
+          e.preventDefault();
+          e.stopPropagation();
+          isPinchZooming = true;
+          const el = getPreviewEl();
+          const cr = container.getBoundingClientRect();
+          const cx = (typeof e.clientX === 'number' && e.clientX > 0) ? e.clientX : (cr.left + cr.width * 0.5);
+          const cy = (typeof e.clientY === 'number' && e.clientY > 0) ? e.clientY : (cr.top + cr.height * 0.5);
+          if (el) {
+            const r = el.getBoundingClientRect();
+            const ox = Math.max(0, cx - r.left);
+            const oy = Math.max(0, cy - r.top);
+            el.style.transformOrigin = `${ox.toFixed(1)}px ${oy.toFixed(1)}px`;
+          }
+          const startZoom = getZoom();
+          gest = {
+            startScale: Math.max(0.05, Number(e.scale) || 1),
+            startZoom,
+            lastCx: cx,
+            lastCy: cy,
+            focal: captureFocal ? captureFocal(cx, cy) : null,
+            liveZoom: startZoom,
+            ratio: 1,
+            el
+          };
+          _activeGestureCtrl = gestCtrl;
+        };
+
+        const moveGesture = (e) => {
+          if (!gest) { startGesture(e); if (!gest) return; }
+          e.preventDefault();
+          e.stopPropagation();
+          if (typeof e.clientX === 'number' && e.clientX > 0) gest.lastCx = e.clientX;
+          if (typeof e.clientY === 'number' && e.clientY > 0) gest.lastCy = e.clientY;
+          const rawRatio = (Number(e.scale) || 1) / gest.startScale;
+          const minR = minZ / Math.max(0.01, gest.startZoom);
+          const maxR = maxZ / Math.max(0.01, gest.startZoom);
+          gest.ratio = Math.max(minR, Math.min(maxR, rawRatio));
+          gest.liveZoom = Math.max(minZ, Math.min(maxZ, gest.startZoom * gest.ratio));
+          if (gest.el) {
+            gest.el.style.transform = `scale(${gest.ratio.toFixed(4)})`;
+          }
+          $('zoom-lbl').textContent = Math.round(gest.liveZoom * 100) + '%';
+        };
+
+        const endGesture = (e) => {
+          if (!gest) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const g = gest;
+          gest = null;
+          _activeGestureCtrl = null;
+          isPinchZooming = false;
+          if (g.el) {
+            g.el.style.transform = '';
+            g.el.style.transformOrigin = '';
+          }
+          if (Math.abs(g.liveZoom - g.startZoom) > 0.005) {
+            const anchor = g.focal
+              ? { ...g.focal, targetClientX: g.lastCx, targetClientY: g.lastCy, immediate: true }
+              : { clientX: g.lastCx, clientY: g.lastCy, immediate: true };
+            setZoom(g.liveZoom, anchor);
+          } else {
+            $('zoom-lbl').textContent = Math.round(getZoom() * 100) + '%';
+          }
+        };
+
+        const gestCtrl = { start: startGesture, move: moveGesture, end: endGesture };
+        container.addEventListener('gesturestart', startGesture, { passive: false, capture: true });
+        container.addEventListener('gesturechange', moveGesture, { passive: false, capture: true });
+        container.addEventListener('gestureend', endGesture, { passive: false, capture: true });
 
         const beginPinch = (touches) => {
           isPinchZooming = true;
@@ -2008,6 +2204,7 @@
         };
         container.addEventListener('touchend', endPinch, { capture: true, passive: true });
         container.addEventListener('touchcancel', endPinch, { capture: true, passive: true });
+        return gestCtrl;
       }
       const capturePdfFocal = (mx, my) => {
         let best = null, bestD = Infinity;
@@ -2024,8 +2221,22 @@
         if (r.width <= 0 || r.height <= 0) return null;
         return { relX: (mx - r.left) / r.width, relY: (my - r.top) / r.height };
       };
-      bindPinchZoom($('pdf-viewport'), () => pdfStudio.zoom, (z, a) => { pdfStudio.setZoom(z, a); scheduleSave(); }, () => pdfStudio.pagesInnerEl || $('pdf-pages-inner'), capturePdfFocal, 0.25, 4.0);
-      bindPinchZoom($('img-stage'), () => imgEditor.zoom, (z, a) => imgEditor.setZoom(z, a), () => $('img-wrap'), captureImgFocal, 0.25, 4.0);
+      const pdfGestCtrl = bindPinchZoom($('pdf-viewport'), () => pdfStudio.zoom, (z, a) => { pdfStudio.setZoom(z, a); scheduleSave(); }, () => pdfStudio.pagesInnerEl || $('pdf-pages-inner'), capturePdfFocal, 0.25, 4.0);
+      const imgGestCtrl = bindPinchZoom($('img-stage'), () => imgEditor.zoom, (z, a) => imgEditor.setZoom(z, a), () => $('img-wrap'), captureImgFocal, 0.25, 4.0);
+
+      // Route macOS Safari trackpad gesture events anywhere on the page to the active canvas
+      document.addEventListener('gesturestart', (e) => {
+        if (mode === 'empty' || e.target.closest('#pdf-viewport, #img-stage')) return;
+        (mode === 'image' ? imgGestCtrl : pdfGestCtrl).start(e);
+      }, { passive: false, capture: true });
+      document.addEventListener('gesturechange', (e) => {
+        if (!_activeGestureCtrl || e.target.closest('#pdf-viewport, #img-stage')) return;
+        _activeGestureCtrl.move(e);
+      }, { passive: false, capture: true });
+      document.addEventListener('gestureend', (e) => {
+        if (!_activeGestureCtrl || e.target.closest('#pdf-viewport, #img-stage')) return;
+        _activeGestureCtrl.end(e);
+      }, { passive: false, capture: true });
 
       /* Spacebar Hold-to-Pan */
       let spacePanActive = false;
@@ -2162,6 +2373,7 @@
         syncTransApiInputs();
         pop.classList.add('open');
         positionPopoverAtAnchor(pop, e.currentTarget);
+        requestAnimationFrame(() => positionPopoverAtAnchor(pop, e.currentTarget));
       };
       $('btn-trans-close').onclick = () => $('trans-popover').classList.remove('open');
       document.querySelectorAll('#trans-mode-seg [data-tmode]').forEach((b) => { b.onclick = () => syncTransModeUi(b.dataset.tmode); });
@@ -2569,7 +2781,11 @@
           isRestoring = true;
           if (saved.mode === 'pdf') {
             const ok = await pdfStudio.restoreSessionState(saved);
-            if (ok) { setMode('pdf'); toast(t('t_restored')); }
+            if (ok) {
+              if (window.innerWidth <= 680) pdfStudio.fitWidth();
+              setMode('pdf');
+              toast(t('t_restored'));
+            }
           } else if (saved.mode === 'image') {
             const ok = await imgEditor.restoreSessionState(saved);
             if (ok) { setMode('image'); syncAdjSliders(); toast(t('t_restored')); }

@@ -1,19 +1,25 @@
 # InkSheet
 
-A local-first, zero-upload, anti-memory-leak **PDF Editor & Vector Ink Studio + Image Editor** running 100% in the browser.
+A local-first, zero-upload, anti-memory-leak **PDF Editor, Vector Ink Studio, Immersive Translator, Office Converter & Image Editor** running in the browser.
+
+- **Live App**: [https://inksheet.pages.dev/](https://inksheet.pages.dev/)
+- **Source Repo**: [https://github.com/psprt/InkSheet](https://github.com/psprt/InkSheet)
 
 ## Highlights
 
-- **Bilingual & Minimal UI**: Instant `中文 / EN` switching (`localStorage`), crisp decluttered copy, light/dark themes, and customizable **top or vertical left-dock toolbar** (saves precious desktop vertical space).
-- **Touch & Stylus Palm Rejection**: Dedicated `Palm` toggle lets fingers natively scroll/pinch while stylus/mouse draws cleanly, plus large-palm contact rejection and multi-touch abort guard.
-- **Anti-Memory-Leak Virtualized PDF Engine**: Strict bounded LRU canvas pool (`MAX_LIVE_CANVASES = 8`) with `IntersectionObserver` lazy rendering, explicit buffer freeing (`width = height = 0`), and sequential single-canvas thumbnail generation.
-- **Chrome-Grade Vector Ink & Dual Eraser**: Smooth quadratic Bezier strokes, multiply-blend highlighter, `Shift` angle/aspect snapping, inline CJK multi-line text editor, **rich 10-color palette + persistent custom colors**, brush opacity/width sliders, **independent adjustable eraser radius**, live dashed cursor ring, and densified partial stroke-splitting eraser.
-- **Rotation-Accurate Export & PDF Toolkit**: Native vector PDF export across `0°/90°/180°/270°` rotations, cached diagonal watermarks & page numbers, merge/split/duplicate/rotate/delete/blank/compress/convert.
-- **Image Editor**: Free/ratio/exact-pixel crop, live color adjustments (brightness/contrast/saturation/grayscale), rotate/flip, mosaic redaction, RAM-safe two-tier Undo/Redo, clipboard copy, EXIF-free export, and single-page PDF export.
-- **Full Keyboard Shortcuts**: `Ctrl+Z/Y`, `Backspace/Del` (delete last stroke), `Shift+Del` (clear ink), `[` / `]` (brush/eraser size), `1–9` (preset colors), `V/P/H/L/A/R/O/T/E/X`, `M/C` (Image), `PgUp/PgDn`, `+/-`/`0`, `?` cheat sheet.
+- **Zero-Flash Focal-Anchored Zoom**: Smooth in-place PDF scaling with double-buffered offscreen canvas swaps, proportional `Ctrl/Cmd + wheel` zoom, **two-finger touchscreen pinch-zoom** across all pages simultaneously, and native **macOS Safari trackpad gesture zoom** (`gesturestart`/`gesturechange`/`gestureend`).
+- **Resizable Page Sidebar & Touch Drag Reorder**: Drag the sidebar edge with mouse, trackpad, pen, or touch (`92–340px`, persisted) with proportionally scaled thumbnails, `160ms` touch long-press reorder, and continuous edge auto-scroll.
+- **PDF Free Marquee Crop & One-Click Unify Sizes**: Draw free crop boxes (single page or all pages) with rotation-accurate `CropBox`/`MediaBox` rewriting, and normalize uneven multi-size/rotated PDFs to A4, Letter, B5, 16:9, first page, or majority size purely in vector via `pdf-lib` (with structural Undo/Redo).
+- **Immersive Translation (PDF & Image)**: Native PDF paragraph extraction + on-demand lazy-loaded OCR (`Tesseract.js@5`) for scanned PDFs and images, supporting **Bilingual / Overlay / Original** modes, bake-to-document, Cloudflare Pages `/api/translate` multi-upstream proxy + browser-direct CORS fallback, and optional custom OpenAI-compatible APIs.
+- **Client-Side PDF ↔ Office Converter**: Export PDF to **Word (`.docx` editable or high-fidelity)**, **PowerPoint (`.pptx`)**, and **Excel (`.xlsx`)**; drop or open `.docx / .xlsx / .pptx / .csv / .md / .txt` to convert directly to editable multi-page PDF.
+- **Vector Ink, Image Studio & Mobile PWA**: Bounded LRU canvas pool (`≤ 8`), Wacom/Apple Pencil barrel button support, inline CJK text, dual vector eraser, IndexedDB WIP auto-persistence, inline topbar rename (click centered title), baseline-aligned ASCII `...` truncation, viewport-adaptive left-dock popovers, bilingual `中文 / EN`, true Zen Mode, and iOS/Android standalone PWA with PNG home-screen icons.
 
 ## Run Locally
 
 ```bash
 node server.mjs --port 8793
 ```
+
+## License
+
+Licensed under **GPL-3.0** — see [LICENSE](./LICENSE). Third-party notices: [THIRD-PARTY.md](./THIRD-PARTY.md).
