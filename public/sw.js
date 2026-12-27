@@ -1,4 +1,4 @@
-const CACHE = 'inksheet-shell-v21';
+const CACHE = 'inksheet-shell-v22';
 const SHELL = [
   './',
   './index.html',

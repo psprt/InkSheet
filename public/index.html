@@ -431,16 +431,6 @@
       box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
     }
     .swatch.active { border-color: var(--ink); transform: scale(1.12); }
-    .color-trigger {
-      width: 22px; height: 22px; border-radius: 6px; padding: 0;
-      border: 1px solid var(--line-strong); background: var(--card);
-      display: inline-flex; align-items: center; justify-content: center;
-      cursor: pointer; flex-shrink: 0;
-    }
-    .color-trigger-dot {
-      width: 14px; height: 14px; border-radius: 4px;
-      background: #0284C7; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
-    }
     .eraser-sel { transition: border-color 0.15s, background-color 0.15s; }
     .eraser-sel.highlight { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 
@@ -535,7 +525,6 @@
         display: grid; grid-template-columns: repeat(2, 22px);
         justify-content: center; gap: 6px; padding: 6px 4px;
       }
-      html[data-dock="left"] .toolbar .color-trigger { width: 22px; height: 22px; }
       html[data-dock="left"] .toolbar .icon-picker-btn { width: 100%; height: 26px; }
       html[data-dock="left"] .toolbar #zoom-lbl,
       html[data-dock="left"] .toolbar #page-total {
@@ -1073,7 +1062,6 @@
       .toolbar .icon-picker-btn { height: 32px; min-width: 38px; }
       .toolbar .swatch-group { height: 32px; }
       .toolbar .swatch { width: 22px; height: 22px; }
-      .toolbar .color-trigger { width: 26px; height: 26px; }
       html[data-tb-autohide="0"] .pdf-viewport,
       html[data-tb-autohide="0"] .img-stage { padding-top: calc(96px + env(safe-area-inset-top)); }
       html[data-tb-autohide="1"] .pdf-viewport,
@@ -1201,10 +1189,7 @@
       <div class="tb-sep"></div>
 
       <!-- Shared Colors, Brush Width & Eraser Radius -->
-      <div class="swatch-group">
-        <button type="button" class="color-trigger" id="btn-color-pop" data-i18n-title="color_more_title">
-          <span class="color-trigger-dot" id="color-dot"></span>
-        </button>
+      <div class="swatch-group" data-i18n-title="color_more_title">
         <button type="button" class="swatch active" data-color="#0284C7" style="background:#0284C7;"></button>
         <button type="button" class="swatch" data-color="#DC2626" style="background:#DC2626;"></button>
         <button type="button" class="swatch" data-color="#059669" style="background:#059669;"></button>
@@ -2151,7 +2136,6 @@
       const syncColorUi = (color) => {
         const norm = String(color || '#0284C7');
         toolState.color = norm;
-        $('color-dot').style.background = norm;
         $('pop-color-pick').value = /^#[0-9a-fA-F]{6}$/.test(norm) ? norm : '#0284C7';
         $('pop-hex-inp').value = norm.toUpperCase();
         document.querySelectorAll('#main-toolbar .swatch').forEach((x) => {
@@ -2421,7 +2405,6 @@
         positionPopoverAtAnchor(colorPop, anchorEl);
         requestAnimationFrame(() => positionPopoverAtAnchor(colorPop, anchorEl));
       };
-      $('btn-color-pop').onclick = (e) => { e.stopPropagation(); openColorPopover(e.currentTarget); };
       $('btn-width-picker').onclick = (e) => {
         e.stopPropagation();
         const wasOpen = widthPop.classList.contains('open');
@@ -2457,7 +2440,7 @@
       $('btn-pop-close').onclick = closeAllPopovers;
       document.addEventListener('pointerdown', (e) => {
         if (
-          !e.target.closest('#color-popover, #width-popover, #eraser-popover, #trans-popover, .color-trigger, #btn-width-picker, #btn-eraser-picker, #btn-translate')
+          !e.target.closest('#color-popover, #width-popover, #eraser-popover, #trans-popover, #main-toolbar .swatch-group, #btn-width-picker, #btn-eraser-picker, #btn-translate')
         ) {
           closeAllPopovers();
         }
@@ -2631,7 +2614,21 @@
       $('page-jump').onchange = () => pdfStudio.jumpToPage($('page-jump').value);
       $('page-jump').onkeydown = (e) => { if (e.key === 'Enter') { pdfStudio.jumpToPage($('page-jump').value); $('page-jump').blur(); } };
       document.querySelectorAll('#main-toolbar [data-tool]').forEach((b) => { b.onclick = () => setTool(b.dataset.tool); });
-      document.querySelectorAll('#main-toolbar .swatch').forEach((s) => { s.onclick = () => syncColorUi(s.dataset.color); });
+      const swatchGroupEl = document.querySelector('#main-toolbar .swatch-group');
+      document.querySelectorAll('#main-toolbar .swatch').forEach((s) => {
+        s.onclick = (e) => {
+          e.stopPropagation();
+          if (s.classList.contains('active')) openColorPopover(s);
+          else syncColorUi(s.dataset.color);
+        };
+      });
+      if (swatchGroupEl) {
+        swatchGroupEl.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openColorPopover(e.target.closest('.swatch') || swatchGroupEl);
+        });
+      }
       $('btn-undo').onclick = () => { if (mode === 'image') imgEditor.undo(); else pdfStudio.undo(); scheduleSave(); };
       $('btn-redo').onclick = () => { if (mode === 'image') imgEditor.redo(); else pdfStudio.redo(); scheduleSave(); };
       $('btn-clear-ink').onclick = () => {
@@ -3561,7 +3558,7 @@
         setColor: syncColorUi,
         addCustomColor,
         removeCustomColor,
-        openColorPopover: () => openColorPopover($('btn-color-pop')),
+        openColorPopover: () => openColorPopover(document.querySelector('#main-toolbar .swatch.active') || document.querySelector('#main-toolbar .swatch')),
         persistSessionNow,
         createBlankImageDoc,
         createBlankPdfDoc,
