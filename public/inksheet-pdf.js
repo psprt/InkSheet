@@ -115,19 +115,14 @@
 
       // Translation overlay state (pageId -> translated block array)
       this.transMap = new Map();
-      this.transMode = 'bilingual';
+      this.transMode = 'side';
+      this.transActiveIdx = -1;
+      this.onTransBlockClick = opts.onTransBlockClick || null;
+      this.onTransBlockHover = opts.onTransBlockHover || null;
 
       // Smooth in-place zoom state
       this._zoomRenderTimer = 0;
       this._zoomGen = 0;
-
-      this.pdfjsLib = null;
-      this.pdfDoc = null;
-      this.sourceBytes = null;
-      this.fileName = 'document.pdf';
-      this.zoom = 1.15;
-      this.maxLive = MAX_LIVE_CANVASES;
-      this.copiedPage = null;
 
       // Page model: [{ id, srcIndex (0-based or -1 blank), widthPt, heightPt, rotation, annotations: [], thumbUrl }]
       this.pages = [];
@@ -652,7 +647,11 @@
         this.liveSlots.set(p.id, { slot, pdfCanvas, inkCanvas, renderTask: null, inkCtrl, rendered: false, renderedZoom: 0 });
         this.observer.observe(slot);
         if (global.InksheetTranslate && this.transMap.has(p.id)) {
-          global.InksheetTranslate.renderOverlayElement(slot, this.transMap.get(p.id), this.transMode);
+          global.InksheetTranslate.renderOverlayElement(slot, this.transMap.get(p.id), this.transMode, {
+            activeIdx: this.activePageIdx === idx ? this.transActiveIdx : -1,
+            onBlockClick: (bIdx) => { if (this.onTransBlockClick) this.onTransBlockClick(p.id, idx, bIdx); },
+            onBlockHover: (bIdx) => { if (this.onTransBlockHover) this.onTransBlockHover(p.id, idx, bIdx); }
+          });
         }
       });
 
@@ -1509,9 +1508,15 @@
     /* ---------------- Translation Overlay Helpers ---------------- */
     refreshTranslationOverlays() {
       if (!global.InksheetTranslate) return;
-      for (const [pageId, info] of this.liveSlots.entries()) {
-        global.InksheetTranslate.renderOverlayElement(info.slot, this.transMap.get(pageId) || [], this.transMode);
-      }
+      this.pages.forEach((p, idx) => {
+        const info = this.liveSlots.get(p.id);
+        if (!info) return;
+        global.InksheetTranslate.renderOverlayElement(info.slot, this.transMap.get(p.id) || [], this.transMode, {
+          activeIdx: this.activePageIdx === idx ? this.transActiveIdx : -1,
+          onBlockClick: (bIdx) => { if (this.onTransBlockClick) this.onTransBlockClick(p.id, idx, bIdx); },
+          onBlockHover: (bIdx) => { if (this.onTransBlockHover) this.onTransBlockHover(p.id, idx, bIdx); }
+        });
+      });
     }
 
     clearTranslations() {

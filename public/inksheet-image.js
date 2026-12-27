@@ -27,7 +27,10 @@
       this.onPenContextMenu = opts.onPenContextMenu || null;
       this.zoom = 1;
       this.transBlocks = [];
-      this.transMode = 'bilingual';
+      this.transMode = 'side';
+      this.transActiveIdx = -1;
+      this.onTransBlockClick = opts.onTransBlockClick || null;
+      this.onTransBlockHover = opts.onTransBlockHover || null;
 
       this.baseCtx = this.baseCanvas.getContext('2d');
       this.annotations = [];
@@ -233,7 +236,11 @@
 
     refreshTranslationOverlay() {
       if (global.InksheetTranslate && this.baseCanvas.parentElement) {
-        global.InksheetTranslate.renderOverlayElement(this.baseCanvas.parentElement, this.transBlocks, this.transMode);
+        global.InksheetTranslate.renderOverlayElement(this.baseCanvas.parentElement, this.transBlocks, this.transMode, {
+          activeIdx: this.transActiveIdx,
+          onBlockClick: (bIdx) => { if (this.onTransBlockClick) this.onTransBlockClick('image', 0, bIdx); },
+          onBlockHover: (bIdx) => { if (this.onTransBlockHover) this.onTransBlockHover('image', 0, bIdx); }
+        });
       }
     }
 

@@ -79,6 +79,208 @@
   }
 
   /**
+   * Compute tight normalized [0..1] bounding box for any annotation object.
+   */
+  function getAnnotationBounds(ann, w = 1000, h = 1000, ctx = null) {
+    if (!ann) return null;
+    const baseUnit = Math.min(Math.max(1, w), Math.max(1, h));
+    if (ann.tool === 'pen' || ann.tool === 'highlighter' || ann.tool === 'mosaic') {
+      const pts = ann.points || [];
+      if (!pts.length) return null;
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const p of pts) {
+        if (p.x < minX) minX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y > maxY) maxY = p.y;
+      }
+      const pad = Math.max(0.008, (ann.width || 0.004) * (ann.tool === 'highlighter' ? 2.0 : 0.9));
+      minX = Math.max(0, minX - pad);
+      minY = Math.max(0, minY - pad);
+      maxX = Math.min(1, maxX + pad);
+      maxY = Math.min(1, maxY + pad);
+      return { x: minX, y: minY, w: Math.max(0.012, maxX - minX), h: Math.max(0.012, maxY - minY) };
+    }
+    if (ann.tool === 'line' || ann.tool === 'arrow' || ann.tool === 'rect' || ann.tool === 'ellipse') {
+      const minX = Math.min(ann.x1, ann.x2);
+      const maxX = Math.max(ann.x1, ann.x2);
+      const minY = Math.min(ann.y1, ann.y2);
+      const maxY = Math.max(ann.y1, ann.y2);
+      return { x: minX, y: minY, w: Math.max(0.01, maxX - minX), h: Math.max(0.01, maxY - minY) };
+    }
+    if (ann.tool === 'text') {
+      const lines = String(ann.text || '').split('\n');
+      const fsPx = Math.max(12, Math.round((ann.fontSize || 0.026) * baseUnit));
+      let maxWPx = 24;
+      if (ctx) {
+        ctx.save();
+        ctx.font = `600 ${fsPx}px -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif`;
+        maxWPx = lines.reduce((m, ln) => Math.max(m, ctx.measureText(ln || ' ').width), 20);
+        ctx.restore();
+      } else {
+        const approx = lines.reduce((m, ln) => {
+          let units = 0;
+          for (const ch of ln) units += ch.charCodeAt(0) > 255 ? 1.02 : 0.6;
+          return Math.max(m, units);
+        }, 1);
+        maxWPx = Math.max(20, approx * fsPx);
+      }
+      const totalHPx = Math.max(fsPx * 1.25, lines.length * fsPx * 1.25);
+      const nw = Math.max(0.025, maxWPx / Math.max(1, w));
+      const nh = Math.max(0.02, totalHPx / Math.max(1, h));
+      return { x: ann.x, y: ann.y, w: nw, h: nh };
+    }
+    return null;
+  }
+
+  /**
+   * Generous hit test for `select` tool (grabs inside rect/ellipse/text, near lines/strokes).
+   */
+  function hitTestSelect(ann, nx, ny, w = 1000, h = 1000, ctx = null, radius = 0.018) {
+    if (!ann) return false;
+    const r = Math.max(0.016, radius);
+    if (ann.tool === 'text') {
+      const b = getAnnotationBounds(ann, w, h, ctx);
+      if (!b) return false;
+      const pad = 0.01;
+      return nx >= b.x - pad && nx <= b.x + b.w + pad && ny >= b.y - pad && ny <= b.y + b.h + pad;
+    }
+    if (ann.tool === 'rect') {
+      const minX = Math.min(ann.x1, ann.x2), maxX = Math.max(ann.x1, ann.x2);
+      const minY = Math.min(ann.y1, ann.y2), maxY = Math.max(ann.y1, ann.y2);
+      return nx >= minX - r && nx <= maxX + r && ny >= minY - r && ny <= maxY + r;
+    }
+    if (ann.tool === 'ellipse') {
+      const cx = (ann.x1 + ann.x2) * 0.5;
+      const cy = (ann.y1 + ann.y2) * 0.5;
+      const rx = Math.max(0.012, Math.abs(ann.x2 - ann.x1) * 0.5 + r);
+      const ry = Math.max(0.012, Math.abs(ann.y2 - ann.y1) * 0.5 + r);
+      const dx = (nx - cx) / rx;
+      const dy = (ny - cy) / ry;
+      return dx * dx + dy * dy <= 1.05;
+    }
+    return hitTestAnnotation(ann, nx, ny, r);
+  }
+
+  function getSelectionHandles(ann, bounds) {
+    if (!ann || !bounds) return [];
+    if (ann.tool === 'line' || ann.tool === 'arrow') {
+      return [
+        { id: 'p1', x: ann.x1, y: ann.y1, cursor: 'move' },
+        { id: 'p2', x: ann.x2, y: ann.y2, cursor: 'move' }
+      ];
+    }
+    if (ann.tool === 'text') {
+      return [
+        { id: 'se', x: bounds.x + bounds.w, y: bounds.y + bounds.h, cursor: 'nwse-resize' }
+      ];
+    }
+    return [
+      { id: 'nw', x: bounds.x, y: bounds.y, cursor: 'nwse-resize' },
+      { id: 'ne', x: bounds.x + bounds.w, y: bounds.y, cursor: 'nesw-resize' },
+      { id: 'sw', x: bounds.x, y: bounds.y + bounds.h, cursor: 'nesw-resize' },
+      { id: 'se', x: bounds.x + bounds.w, y: bounds.y + bounds.h, cursor: 'nwse-resize' }
+    ];
+  }
+
+  function cloneAnn(ann) {
+    return JSON.parse(JSON.stringify(ann));
+  }
+
+  function translateAnnotation(ann, dx, dy, bounds = null) {
+    const out = cloneAnn(ann);
+    const b = bounds || getAnnotationBounds(ann);
+    let cdx = dx, cdy = dy;
+    if (b) {
+      cdx = Math.max(-b.x, Math.min(1 - (b.x + b.w), dx));
+      cdy = Math.max(-b.y, Math.min(1 - (b.y + b.h), dy));
+    }
+    if (out.tool === 'text') {
+      out.x = Math.max(0, Math.min(0.98, out.x + cdx));
+      out.y = Math.max(0, Math.min(0.98, out.y + cdy));
+    } else if (out.tool === 'line' || out.tool === 'arrow' || out.tool === 'rect' || out.tool === 'ellipse') {
+      out.x1 = Math.max(0, Math.min(1, out.x1 + cdx));
+      out.y1 = Math.max(0, Math.min(1, out.y1 + cdy));
+      out.x2 = Math.max(0, Math.min(1, out.x2 + cdx));
+      out.y2 = Math.max(0, Math.min(1, out.y2 + cdy));
+    } else if (Array.isArray(out.points)) {
+      out.points = out.points.map((p) => ({
+        ...p,
+        x: Math.max(0, Math.min(1, p.x + cdx)),
+        y: Math.max(0, Math.min(1, p.y + cdy))
+      }));
+    }
+    return out;
+  }
+
+  function resizeAnnotation(startAnn, startBounds, handle, pt, canvasW = 1000, canvasH = 1000, shiftKey = false) {
+    const out = cloneAnn(startAnn);
+    const nx = Math.max(0, Math.min(1, pt.x));
+    const ny = Math.max(0, Math.min(1, pt.y));
+
+    if (out.tool === 'line' || out.tool === 'arrow') {
+      if (handle === 'p1') {
+        const sn = shiftKey ? snapShapePoint(out.tool, out.x2, out.y2, nx, ny, canvasW, canvasH) : { x: nx, y: ny };
+        out.x1 = sn.x; out.y1 = sn.y;
+      } else {
+        const sn = shiftKey ? snapShapePoint(out.tool, out.x1, out.y1, nx, ny, canvasW, canvasH) : { x: nx, y: ny };
+        out.x2 = sn.x; out.y2 = sn.y;
+      }
+      return out;
+    }
+
+    if (out.tool === 'text') {
+      const startH = Math.max(0.015, startBounds?.h || 0.04);
+      const newH = Math.max(0.015, ny - out.y);
+      const newW = Math.max(0.02, nx - out.x);
+      const scaleX = newW / Math.max(0.02, startBounds?.w || 0.08);
+      const scaleY = newH / startH;
+      const scale = Math.max(scaleX, scaleY);
+      const baseFs = startAnn.fontSize || 0.026;
+      out.fontSize = Math.max(0.012, Math.min(0.14, baseFs * scale));
+      return out;
+    }
+
+    if (!startBounds) return out;
+    const x0 = startBounds.x;
+    const y0 = startBounds.y;
+    const x1 = startBounds.x + startBounds.w;
+    const y1 = startBounds.y + startBounds.h;
+
+    let ax = handle.includes('w') ? x1 : x0;
+    let ay = handle.includes('n') ? y1 : y0;
+    let bx = nx;
+    let by = ny;
+    if (shiftKey && (out.tool === 'rect' || out.tool === 'ellipse')) {
+      const sn = snapShapePoint(out.tool, ax, ay, bx, by, canvasW, canvasH);
+      bx = sn.x; by = sn.y;
+    }
+    const minX = Math.min(ax, bx), maxX = Math.max(ax, bx);
+    const minY = Math.min(ay, by), maxY = Math.max(ay, by);
+
+    if (out.tool === 'rect' || out.tool === 'ellipse') {
+      out.x1 = minX; out.y1 = minY;
+      out.x2 = Math.max(minX + 0.008, maxX);
+      out.y2 = Math.max(minY + 0.008, maxY);
+      return out;
+    }
+
+    if (Array.isArray(out.points) && startAnn.points?.length) {
+      const oldW = Math.max(1e-4, startBounds.w);
+      const oldH = Math.max(1e-4, startBounds.h);
+      const targetW = Math.max(0.01, maxX - minX);
+      const targetH = Math.max(0.01, maxY - minY);
+      out.points = startAnn.points.map((p) => ({
+        ...p,
+        x: Math.max(0, Math.min(1, minX + ((p.x - x0) / oldW) * targetW)),
+        y: Math.max(0, Math.min(1, minY + ((p.y - y0) / oldH) * targetH))
+      }));
+      return out;
+    }
+    return out;
+  }
+
+  /**
    * Densify sparse segments so partial erasing cleanly slices long/fast strokes.
    */
   function densifyPoints(pts, maxStep) {
@@ -307,6 +509,51 @@
       }
     }
 
+    if (opts.selectedId && list && list.length) {
+      const selAnn = list.find((a) => a && a.id === opts.selectedId);
+      if (selAnn) {
+        const b = getAnnotationBounds(selAnn, w, h, ctx);
+        if (b) {
+          const baseUnit = Math.min(w, h);
+          const padPx = Math.max(4, Math.min(8, baseUnit * 0.008));
+          const hr = Math.max(5, Math.min(8, baseUnit * 0.01));
+          ctx.save();
+          ctx.strokeStyle = '#0284C7';
+          ctx.lineWidth = Math.max(1.4, baseUnit * 0.0022);
+          ctx.setLineDash([5, 4]);
+          if (selAnn.tool === 'line' || selAnn.tool === 'arrow') {
+            ctx.beginPath();
+            ctx.moveTo(selAnn.x1 * w, selAnn.y1 * h);
+            ctx.lineTo(selAnn.x2 * w, selAnn.y2 * h);
+            ctx.stroke();
+          } else {
+            ctx.strokeRect(
+              b.x * w - padPx,
+              b.y * h - padPx,
+              b.w * w + padPx * 2,
+              b.h * h + padPx * 2
+            );
+          }
+          ctx.setLineDash([]);
+          const handles = getSelectionHandles(selAnn, b);
+          for (const hd of handles) {
+            const hx = hd.x * w + (selAnn.tool !== 'line' && selAnn.tool !== 'arrow'
+              ? (hd.id.includes('w') ? -padPx : padPx) : 0);
+            const hy = hd.y * h + (selAnn.tool !== 'line' && selAnn.tool !== 'arrow'
+              ? (hd.id.includes('n') ? -padPx : padPx) : 0);
+            ctx.beginPath();
+            ctx.arc(hx, hy, hr, 0, Math.PI * 2);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fill();
+            ctx.strokeStyle = '#0284C7';
+            ctx.lineWidth = Math.max(1.6, baseUnit * 0.0025);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+    }
+
     if (opts.eraserCursor) {
       const ec = opts.eraserCursor;
       const rPx = Math.max(6, ec.radius * Math.min(w, h));
@@ -335,24 +582,31 @@
 
   /**
    * Inline floating textarea editor (replaces window.prompt).
+   * Pass `existingAnn` to edit an existing text object in place.
    */
-  function openInlineTextEditor(canvas, pt, ts, onDone) {
+  function openInlineTextEditor(canvas, pt, ts, onDone, existingAnn = null) {
     const parent = canvas.parentElement;
     if (!parent) return null;
     const prev = parent.querySelector('.ink-inline-text');
     if (prev) prev.remove();
 
     const r = canvas.getBoundingClientRect();
-    const fontSizeNorm = Math.max(0.024, (ts.width || 0.004) * 6);
+    const fontSizeNorm = existingAnn
+      ? (existingAnn.fontSize || 0.026)
+      : Math.max(0.024, (ts.width || 0.004) * 6);
     const fontPx = Math.max(13, Math.round(fontSizeNorm * Math.min(r.width || 400, r.height || 400)));
+    const startX = existingAnn ? existingAnn.x : pt.x;
+    const startY = existingAnn ? existingAnn.y : pt.y;
+    const color = existingAnn ? (existingAnn.color || ts.color || '#DC2626') : (ts.color || '#DC2626');
 
     const ta = document.createElement('textarea');
     ta.className = 'ink-inline-text';
     ta.rows = 1;
+    ta.value = existingAnn ? String(existingAnn.text || '') : '';
     ta.placeholder = (global.InksheetI18n && global.InksheetI18n.t('inline_ph')) || '输入文字...';
-    ta.style.left = `${Math.min(82, pt.x * 100)}%`;
-    ta.style.top = `${Math.max(0, Math.min(88, pt.y * 100))}%`;
-    ta.style.color = ts.color || '#DC2626';
+    ta.style.left = `${Math.min(82, startX * 100)}%`;
+    ta.style.top = `${Math.max(0, Math.min(88, startY * 100))}%`;
+    ta.style.color = color;
     ta.style.fontSize = `${fontPx}px`;
 
     const autoSize = () => {
@@ -364,8 +618,15 @@
     const finish = (commit) => {
       if (finished) return;
       finished = true;
-      const val = commit ? ta.value.trim() : '';
+      const val = commit ? ta.value.trim() : (existingAnn ? existingAnn.text : '');
       ta.remove();
+      if (existingAnn) {
+        if (commit && typeof onDone === 'function') {
+          if (!val) onDone({ ...existingAnn, __delete: true });
+          else if (val !== existingAnn.text) onDone({ ...existingAnn, text: val });
+        }
+        return;
+      }
       if (val && typeof onDone === 'function') {
         onDone({
           id: uid(),
@@ -373,8 +634,8 @@
           color: ts.color || '#DC2626',
           fontSize: fontSizeNorm,
           opacity: ts.opacity ?? 1,
-          x: pt.x,
-          y: pt.y,
+          x: startX,
+          y: startY,
           text: val
         });
       }
@@ -396,7 +657,12 @@
 
     parent.appendChild(ta);
     autoSize();
-    setTimeout(() => { try { ta.focus(); } catch (_) {} }, 0);
+    setTimeout(() => {
+      try {
+        ta.focus();
+        if (existingAnn) ta.setSelectionRange(ta.value.length, ta.value.length);
+      } catch (_) {}
+    }, 0);
     return ta;
   }
 
@@ -437,6 +703,29 @@
     for (const cancelFn of activeInkCancelers) cancelFn();
   };
 
+  // Shared single-object selection registry across all PDF pages & Image canvas
+  let activeSelection = null; // { ctrl, id }
+  const clearSelection = () => {
+    if (!activeSelection) return false;
+    const prev = activeSelection;
+    activeSelection = null;
+    if (prev.ctrl && prev.ctrl._setSelectedIdLocal) prev.ctrl._setSelectedIdLocal(null);
+    return true;
+  };
+  const getSelection = () => activeSelection ? { id: activeSelection.id, ctrl: activeSelection.ctrl } : null;
+  const deleteSelected = () => {
+    if (!activeSelection || !activeSelection.ctrl) return false;
+    return activeSelection.ctrl.deleteSelected();
+  };
+  const nudgeSelected = (dx, dy) => {
+    if (!activeSelection || !activeSelection.ctrl) return false;
+    return activeSelection.ctrl.nudgeSelected(dx, dy);
+  };
+  const updateSelectedStyle = (partial) => {
+    if (!activeSelection || !activeSelection.ctrl) return false;
+    return activeSelection.ctrl.updateSelectedStyle(partial);
+  };
+
   /**
    * Bind an interactive ink canvas to an annotation array getter/setter.
    */
@@ -451,6 +740,9 @@
     let penRightState = null;
     let hoverPt = null;
     let activePointerId = null;
+    let selectedId = null;
+    let selectDrag = null; // { mode: 'move'|'resize', handle, startPt, startAnn, startBounds, pushedUndo, moved, pointerId, clientX, clientY }
+    let lastTextTap = { id: null, time: 0 };
 
     const getState = opts.getToolState;
     const getList = opts.getAnnotations;
@@ -461,12 +753,112 @@
     const getScrollContainer = opts.getScrollContainer || (() => canvas.closest('.pdf-viewport, .img-stage'));
     const onPenContextMenu = opts.onPenContextMenu || null;
 
+    let ctrlApi = null;
+
+    const setSelectedIdLocal = (id) => {
+      selectedId = id || null;
+      redraw();
+    };
+    const setSelected = (id) => {
+      if (id) {
+        if (activeSelection && activeSelection.ctrl !== ctrlApi) {
+          clearSelection();
+        }
+        selectedId = id;
+        activeSelection = { ctrl: ctrlApi, id };
+      } else {
+        if (activeSelection && activeSelection.ctrl === ctrlApi) {
+          activeSelection = null;
+        }
+        selectedId = null;
+      }
+      redraw();
+    };
+
+    const deleteSelectedLocal = () => {
+      if (!selectedId) return false;
+      const cur = getList();
+      const idx = cur.findIndex((a) => a && a.id === selectedId);
+      if (idx < 0) { setSelected(null); return false; }
+      onBeforeMutate();
+      setList(cur.filter((a) => a && a.id !== selectedId));
+      setSelected(null);
+      onCommit();
+      return true;
+    };
+
+    const nudgeSelectedLocal = (dx, dy) => {
+      if (!selectedId) return false;
+      const cur = getList();
+      const idx = cur.findIndex((a) => a && a.id === selectedId);
+      if (idx < 0) { setSelected(null); return false; }
+      const ann = cur[idx];
+      const b = getAnnotationBounds(ann, canvas.width || 1000, canvas.height || 1000, ctx);
+      const nextAnn = translateAnnotation(ann, dx, dy, b);
+      onBeforeMutate();
+      const copy = cur.slice();
+      copy[idx] = nextAnn;
+      setList(copy);
+      redraw();
+      onCommit();
+      return true;
+    };
+
+    const updateSelectedStyleLocal = (partial) => {
+      if (!selectedId || !partial) return false;
+      const cur = getList();
+      const idx = cur.findIndex((a) => a && a.id === selectedId);
+      if (idx < 0) return false;
+      const next = { ...cur[idx] };
+      let changed = false;
+      if (partial.color !== undefined && next.color !== partial.color) { next.color = partial.color; changed = true; }
+      if (partial.opacity !== undefined && next.opacity !== partial.opacity) {
+        next.opacity = next.tool === 'highlighter' ? Math.min(0.55, partial.opacity * 0.42) : partial.opacity;
+        changed = true;
+      }
+      if (partial.width !== undefined) {
+        if (next.tool === 'text') {
+          const fs = Math.max(0.016, partial.width * 6);
+          if (Math.abs((next.fontSize || 0.026) - fs) > 1e-4) { next.fontSize = fs; changed = true; }
+        } else if (Math.abs((next.width || 0.004) - partial.width) > 1e-4) {
+          next.width = next.tool === 'mosaic' ? Math.max(0.024, partial.width * 6) : partial.width;
+          changed = true;
+        }
+      }
+      if (!changed) return false;
+      onBeforeMutate();
+      const copy = cur.slice();
+      copy[idx] = next;
+      setList(copy);
+      redraw();
+      onCommit();
+      return true;
+    };
+
+    const hitHandle = (ann, pt) => {
+      const b = getAnnotationBounds(ann, canvas.width || 1000, canvas.height || 1000, ctx);
+      if (!b) return null;
+      const w = Math.max(1, canvas.width || 1000);
+      const h = Math.max(1, canvas.height || 1000);
+      const baseUnit = Math.min(w, h);
+      const padPx = Math.max(4, Math.min(8, baseUnit * 0.008));
+      const hitPx = Math.max(14, Math.min(26, baseUnit * 0.028));
+      const handles = getSelectionHandles(ann, b);
+      for (const hd of handles) {
+        const hx = hd.x * w + (ann.tool !== 'line' && ann.tool !== 'arrow' ? (hd.id.includes('w') ? -padPx : padPx) : 0);
+        const hy = hd.y * h + (ann.tool !== 'line' && ann.tool !== 'arrow' ? (hd.id.includes('n') ? -padPx : padPx) : 0);
+        if (Math.hypot(pt.x * w - hx, pt.y * h - hy) <= hitPx) return hd;
+      }
+      return null;
+    };
+
     const abortActiveTouch = () => {
-      if (!drawing) return;
+      if (!drawing && !selectDrag) return;
       drawing = false;
       activeAnn = null;
       erasedSnapshot = null;
       touchErasePending = null;
+      selectDrag = null;
       activePointerId = null;
       redraw();
     };
@@ -482,9 +874,14 @@
         ? { x: hoverPt.x, y: hoverPt.y, radius: getEraserRadius(ts), mode: modeName }
         : null;
       const list = activeAnn ? [...getList(), activeAnn] : getList();
+      if (selectedId && !list.some((a) => a && a.id === selectedId)) {
+        selectedId = null;
+        if (activeSelection && activeSelection.ctrl === ctrlApi) activeSelection = null;
+      }
       drawAnnotations(ctx, list, canvas.width, canvas.height, {
         sourceCanvas: getSourceCanvas(),
-        eraserCursor
+        eraserCursor,
+        selectedId: (ts && ts.tool === 'select') ? selectedId : null
       });
     };
 
@@ -577,6 +974,100 @@
         : ts.tool;
       const pt = toNorm(ev);
 
+      if (effectiveTool === 'select') {
+        ev.preventDefault();
+        const cur = getList();
+        const cw = canvas.width || 1000;
+        const ch = canvas.height || 1000;
+
+        // 1. Check resize handles on currently selected object
+        if (selectedId) {
+          const selAnn = cur.find((a) => a && a.id === selectedId);
+          if (selAnn) {
+            const hd = hitHandle(selAnn, pt);
+            if (hd) {
+              try { canvas.setPointerCapture(ev.pointerId); } catch (_) {}
+              selectDrag = {
+                mode: 'resize',
+                id: selAnn.id,
+                handle: hd.id,
+                startPt: pt,
+                startAnn: cloneAnn(selAnn),
+                startBounds: getAnnotationBounds(selAnn, cw, ch, ctx),
+                pushedUndo: false,
+                moved: false,
+                pointerId: ev.pointerId,
+                clientX: ev.clientX,
+                clientY: ev.clientY
+              };
+              activePointerId = ev.pointerId;
+              canvas.style.cursor = hd.cursor || 'nwse-resize';
+              return;
+            }
+          }
+        }
+
+        // 2. Hit-test top-most object under pointer
+        let hitAnn = null;
+        for (let i = cur.length - 1; i >= 0; i--) {
+          if (hitTestSelect(cur[i], pt.x, pt.y, cw, ch, ctx, 0.018)) {
+            hitAnn = cur[i];
+            break;
+          }
+        }
+        if (!hitAnn) {
+          setSelected(null);
+          canvas.style.cursor = 'default';
+          return;
+        }
+
+        // Double-tap / double-click on text opens in-place editor
+        const now = performance.now();
+        if (hitAnn.tool === 'text' && lastTextTap.id === hitAnn.id && (now - lastTextTap.time) < 360) {
+          lastTextTap = { id: null, time: 0 };
+          setSelected(hitAnn.id);
+          openInlineTextEditor(canvas, pt, ts, (updated) => {
+            const listNow = getList();
+            if (updated.__delete) {
+              onBeforeMutate();
+              setList(listNow.filter((a) => a && a.id !== hitAnn.id));
+              setSelected(null);
+              onCommit();
+              return;
+            }
+            const idxNow = listNow.findIndex((a) => a && a.id === hitAnn.id);
+            if (idxNow >= 0) {
+              onBeforeMutate();
+              const copy = listNow.slice();
+              copy[idxNow] = updated;
+              setList(copy);
+              redraw();
+              onCommit();
+            }
+          }, hitAnn);
+          return;
+        }
+        lastTextTap = hitAnn.tool === 'text' ? { id: hitAnn.id, time: now } : { id: null, time: 0 };
+
+        setSelected(hitAnn.id);
+        try { canvas.setPointerCapture(ev.pointerId); } catch (_) {}
+        selectDrag = {
+          mode: 'move',
+          id: hitAnn.id,
+          startPt: pt,
+          startAnn: cloneAnn(hitAnn),
+          startBounds: getAnnotationBounds(hitAnn, cw, ch, ctx),
+          pushedUndo: false,
+          moved: false,
+          pointerId: ev.pointerId,
+          clientX: ev.clientX,
+          clientY: ev.clientY
+        };
+        activePointerId = ev.pointerId;
+        canvas.style.cursor = 'grabbing';
+        return;
+      }
+
       if (effectiveTool === 'text') {
         ev.preventDefault();
         openInlineTextEditor(canvas, pt, ts, (ann) => {
@@ -648,9 +1139,57 @@
           return;
         }
       }
+      if (selectDrag && ev.pointerId === selectDrag.pointerId) {
+        const pt = toNorm(ev);
+        if (!selectDrag.moved && Math.hypot(ev.clientX - selectDrag.clientX, ev.clientY - selectDrag.clientY) < 2.5) {
+          return;
+        }
+        if (!selectDrag.pushedUndo) {
+          onBeforeMutate();
+          selectDrag.pushedUndo = true;
+        }
+        selectDrag.moved = true;
+        const cur = getList();
+        const idx = cur.findIndex((a) => a && a.id === selectDrag.id);
+        if (idx >= 0) {
+          const updated = selectDrag.mode === 'resize'
+            ? resizeAnnotation(selectDrag.startAnn, selectDrag.startBounds, selectDrag.handle, pt, canvas.width || 1000, canvas.height || 1000, !!ev.shiftKey)
+            : translateAnnotation(selectDrag.startAnn, pt.x - selectDrag.startPt.x, pt.y - selectDrag.startPt.y, selectDrag.startBounds);
+          const copy = cur.slice();
+          copy[idx] = updated;
+          setList(copy);
+          redraw();
+        }
+        return;
+      }
+
       const isEraser = (drawing ? activeTool : ts.tool) === 'eraser-stroke' || (drawing ? activeTool : ts.tool) === 'eraser-partial';
 
       if (!drawing) {
+        if (ts.tool === 'select' && ev.pointerType !== 'touch') {
+          const pt = toNorm(ev);
+          const cur = getList();
+          const cw = canvas.width || 1000;
+          const ch = canvas.height || 1000;
+          let nextCur = 'default';
+          if (selectedId) {
+            const selAnn = cur.find((a) => a && a.id === selectedId);
+            if (selAnn) {
+              const hd = hitHandle(selAnn, pt);
+              if (hd) nextCur = hd.cursor || 'nwse-resize';
+            }
+          }
+          if (nextCur === 'default') {
+            for (let i = cur.length - 1; i >= 0; i--) {
+              if (hitTestSelect(cur[i], pt.x, pt.y, cw, ch, ctx, 0.018)) {
+                nextCur = 'grab';
+                break;
+              }
+            }
+          }
+          canvas.style.cursor = nextCur;
+          return;
+        }
         if (isEraser && ev.pointerType !== 'touch') {
           hoverPt = toNorm(ev);
           redraw();
@@ -713,6 +1252,15 @@
         }
         return;
       }
+      if (selectDrag && (!ev || ev.pointerId === selectDrag.pointerId)) {
+        const didMove = selectDrag.moved;
+        selectDrag = null;
+        activePointerId = null;
+        canvas.style.cursor = 'grab';
+        redraw();
+        if (didMove) onCommit();
+        return;
+      }
       if (activePointerId !== null && ev && ev.pointerId !== activePointerId) return;
       if (!drawing) return;
       const modeUsed = activeTool;
@@ -738,10 +1286,42 @@
     canvas.addEventListener('pointerup', end);
     canvas.addEventListener('pointercancel', end);
 
-    return { redraw, setInteractive, destroy: () => activeInkCancelers.delete(abortActiveTouch) };
+    ctrlApi = {
+      redraw,
+      setInteractive,
+      destroy: () => {
+        if (activeSelection && activeSelection.ctrl === ctrlApi) activeSelection = null;
+        activeInkCancelers.delete(abortActiveTouch);
+      },
+      clearSelection: () => setSelected(null),
+      getSelectedId: () => selectedId,
+      deleteSelected: deleteSelectedLocal,
+      nudgeSelected: nudgeSelectedLocal,
+      updateSelectedStyle: updateSelectedStyleLocal,
+      _setSelectedIdLocal: setSelectedIdLocal
+    };
+    return ctrlApi;
   }
 
-  const api = { uid, hitTestAnnotation, splitStrokeByEraser, drawAnnotations, openInlineTextEditor, attachInkLayer, cancelActiveTouch };
+  const api = {
+    uid,
+    hitTestAnnotation,
+    hitTestSelect,
+    getAnnotationBounds,
+    getSelectionHandles,
+    translateAnnotation,
+    resizeAnnotation,
+    splitStrokeByEraser,
+    drawAnnotations,
+    openInlineTextEditor,
+    attachInkLayer,
+    cancelActiveTouch,
+    clearSelection,
+    getSelection,
+    deleteSelected,
+    nudgeSelected,
+    updateSelectedStyle
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.InksheetInk = api;
 })(typeof window !== 'undefined' ? window : globalThis);
