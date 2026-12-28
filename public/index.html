@@ -118,28 +118,28 @@
       background: transparent !important; border: none !important; box-shadow: none !important;
       overflow: visible; pointer-events: none;
       transition: transform 0.30s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease;
-      will-change: transform, opacity;
     }
     .status-chip {
+      box-sizing: border-box;
       display: inline-flex; align-items: center; gap: 6px;
       max-width: 100%; min-width: 0; height: 28px; padding: 0 3px;
       border-radius: 999px;
       overflow: hidden;
-      background-clip: padding-box;
-      backdrop-filter: blur(14px) saturate(190%);
-      -webkit-backdrop-filter: blur(14px) saturate(190%);
-      font-family: var(--mono); font-size: 11px;
+      backdrop-filter: blur(16px) saturate(180%);
+      -webkit-backdrop-filter: blur(16px) saturate(180%);
+      font-family: var(--mono); font-size: 11px; line-height: 1;
+      isolation: isolate;
     }
     html[data-theme="light"] .status-chip {
-      background: linear-gradient(180deg, rgba(255, 255, 255, 0.56) 0%, rgba(255, 255, 255, 0.34) 100%);
-      border: 1px solid rgba(255, 255, 255, 0.72);
-      box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.9), 0 0 0 0.5px rgba(15, 23, 42, 0.14), 0 4px 14px rgba(15, 23, 42, 0.08);
+      background: rgba(255, 255, 255, 0.72);
+      border: 1px solid rgba(15, 23, 42, 0.12);
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
       color: #334155;
     }
     html[data-theme="dark"] .status-chip {
-      background: linear-gradient(180deg, rgba(24, 30, 44, 0.68) 0%, rgba(14, 18, 28, 0.76) 100%);
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.16), 0 4px 16px rgba(0, 0, 0, 0.34);
+      background: rgba(18, 23, 34, 0.76);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
       color: #CBD5E1;
     }
     .topbar .btn:not(.active):not(.primary):not(.accent):not(.danger) {
@@ -203,11 +203,11 @@
       background: var(--surface) !important;
       color: var(--ink) !important;
     }
-    .status-chip:not(.has-doc) { padding: 0 11px; }
+    .status-chip:not(.has-doc) { padding: 0 12px; }
     #status-left {
       min-width: 0; flex: 0 1 auto; max-width: 240px;
-      overflow: hidden; text-overflow: clip; white-space: nowrap;
-      border-radius: 4px; padding: 0 3px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      border-radius: 5px; padding: 0 2px; line-height: 1.2;
     }
     .status-chip.has-doc #status-left { cursor: text; }
     .status-chip.has-doc #status-left:hover { background: var(--surface-2); color: var(--ink); }
@@ -238,9 +238,9 @@
     }
     .close-doc-btn {
       appearance: none; border: none; background: transparent; color: #475569;
-      width: 22px; height: 22px; border-radius: 50%; padding: 0;
+      width: 20px; height: 20px; border-radius: 999px; padding: 0;
       display: none; align-items: center; justify-content: center;
-      font-size: 14px; line-height: 1; cursor: pointer; flex-shrink: 0;
+      font-size: 13.5px; line-height: 1; cursor: pointer; flex-shrink: 0;
       transition: background-color 0.14s ease, color 0.14s ease, transform 0.12s ease;
     }
     html[data-theme="dark"] .close-doc-btn { color: #CBD5E1; }
@@ -298,10 +298,11 @@
     .brand:hover { background: var(--surface); }
     .brand img { width: 25px; height: 25px; border-radius: 7px; display: block; }
     .doc-pill {
-      display: none; align-items: center;
+      display: none; align-items: center; justify-content: center;
       height: 20px; padding: 0 8px; border-radius: 999px; flex-shrink: 0;
       background: var(--accent-soft); color: var(--accent);
       font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: 0.04em;
+      line-height: 1;
     }
     .doc-pill.show { display: inline-flex; }
 
@@ -616,24 +617,36 @@
     }
     .thumb-backdrop { display: none; }
 
-    /* PDF Stage */
-    .pdf-body { flex: 1; min-height: 0; display: flex; position: relative; }
+    /* PDF Stage — page sidebar docked on RIGHT to stay clear of left toolbar & maximize canvas */
+    .pdf-body { flex: 1; min-height: 0; display: flex; flex-direction: row; position: relative; }
     .thumb-rail-wrap {
-      position: relative; display: flex; flex-shrink: 0;
-      width: var(--rail-w, 156px); min-width: 92px; max-width: min(340px, calc(100vw - 88px));
+      position: relative; display: flex; flex-shrink: 0; order: 2;
+      width: var(--rail-w, 156px); min-width: 96px; max-width: min(360px, calc(100vw - 96px));
+      z-index: 20;
     }
     .thumb-rail-wrap.collapsed { display: none; }
     .thumb-rail {
       width: 100%; height: 100%; overflow-y: auto; container-type: inline-size;
-      background: var(--card); border-right: 1px solid var(--line);
-      padding: calc(56px + env(safe-area-inset-top)) 9px 18px; display: flex; flex-direction: column; gap: 8px;
+      background: var(--card); border-left: 1px solid var(--line);
+      padding: calc(58px + env(safe-area-inset-top)) 9px 18px;
+      display: flex; flex-direction: column; gap: 8px;
+      transition: padding-top 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+      overscroll-behavior: contain;
+    }
+    html[data-dock="top"][data-tb-autohide="0"] .thumb-rail,
+    html[data-dock="top"][data-tb-autohide="1"].tb-peek .thumb-rail {
+      padding-top: calc(106px + env(safe-area-inset-top));
+    }
+    html[data-dock="top"][data-tb-autohide="1"]:not(.tb-peek) .thumb-rail,
+    html[data-dock="left"] .thumb-rail {
+      padding-top: calc(58px + env(safe-area-inset-top));
     }
     .thumb-resizer {
-      position: absolute; right: -5px; top: 0; bottom: 0; width: 11px;
+      position: absolute; left: -6px; right: auto; top: 0; bottom: 0; width: 12px;
       cursor: col-resize; z-index: 25; touch-action: none;
     }
     .thumb-resizer::after {
-      content: ''; position: absolute; left: 4px; top: 0; bottom: 0; width: 2px;
+      content: ''; position: absolute; left: 5px; top: 0; bottom: 0; width: 2px;
       background: transparent; transition: background 0.15s ease;
     }
     .thumb-resizer:hover::after,
@@ -1084,11 +1097,11 @@
       .topbar-inner { gap: 4px; height: 46px; }
       .brand span { display: none; }
       .topbar-center { position: static; transform: none; flex: 1; max-width: none; justify-content: center; padding: 0 2px; }
-      .status-chip { height: 24px; padding: 0 2px; font-size: 10px; gap: 4px; }
-      .status-chip:not(.has-doc) { padding: 0 9px; }
+      .status-chip { height: 26px; padding: 0 3px; font-size: 10.5px; gap: 5px; }
+      .status-chip:not(.has-doc) { padding: 0 10px; }
       #status-left { max-width: none; flex: 1 1 auto; }
-      .doc-pill { height: 18px; padding: 0 6px; }
-      .close-doc-btn { width: 22px; height: 22px; font-size: 14px; }
+      .doc-pill { height: 18px; padding: 0 7px; }
+      .close-doc-btn { width: 18px; height: 18px; font-size: 13px; }
       .nav-right { gap: 4px; }
       .nav-right .btn { height: 27px; padding: 0 8px; font-size: 11.5px; }
       .nav-right .btn.sq { width: 27px; padding: 0; }
@@ -1107,6 +1120,9 @@
       html[data-tb-autohide="0"] .img-stage { padding-top: calc(96px + env(safe-area-inset-top)); }
       html[data-tb-autohide="1"] .pdf-viewport,
       html[data-tb-autohide="1"] .img-stage { padding-top: calc(56px + env(safe-area-inset-top)); }
+      html[data-tb-autohide="0"] .thumb-rail,
+      html[data-tb-autohide="1"].tb-peek .thumb-rail { padding-top: calc(104px + env(safe-area-inset-top)); }
+      html[data-tb-autohide="1"]:not(.tb-peek) .thumb-rail { padding-top: calc(56px + env(safe-area-inset-top)); }
       .trans-reader {
         top: auto; left: 8px; right: 8px;
         bottom: max(8px, env(safe-area-inset-bottom));
@@ -1118,7 +1134,9 @@
       .pdf-viewport { padding: 10px 8px max(18px, calc(env(safe-area-inset-bottom) + 14px)); gap: 12px; }
       .img-stage { padding: 10px 8px max(18px, calc(env(safe-area-inset-bottom) + 14px)); }
       .thumb-rail { padding-bottom: max(18px, calc(env(safe-area-inset-bottom) + 14px)); }
-      .thumb-rail-wrap { position: absolute; left: 0; top: 0; bottom: 0; z-index: 30; box-shadow: 8px 0 28px rgba(0, 0, 0, 0.24); }
+      .thumb-rail-wrap { position: absolute; right: 0; left: auto; top: 0; bottom: 0; z-index: 30; box-shadow: -8px 0 28px rgba(0, 0, 0, 0.24); }
+      .thumb-resizer { left: -10px; right: auto; width: 20px; }
+      .thumb-resizer::after { left: 9px; }
       .thumb-backdrop {
         display: block; position: absolute; inset: 0; z-index: 25;
         background: rgba(8, 10, 16, 0.36); backdrop-filter: blur(2px);
@@ -1299,14 +1317,14 @@
       </div>
     </div>
 
-    <!-- PDF Canvas Area (thumb-rail collapsed by default!) -->
+    <!-- PDF Canvas Area (right-docked thumb-rail collapsed by default!) -->
     <div class="pdf-body" id="pdf-body">
+      <div class="pdf-viewport" id="pdf-viewport"></div>
       <div class="thumb-backdrop hidden" id="thumb-backdrop"></div>
       <div class="thumb-rail-wrap collapsed" id="thumb-rail-wrap">
+        <div class="thumb-resizer" id="thumb-resizer" title="拖拽调节宽度"></div>
         <aside class="thumb-rail" id="thumb-rail"></aside>
-        <div class="thumb-resizer" id="thumb-resizer"></div>
       </div>
-      <div class="pdf-viewport" id="pdf-viewport"></div>
     </div>
 
     <!-- Floating PDF Crop Bar -->
@@ -2694,22 +2712,23 @@
         $('btn-toggle-thumbs').classList.remove('active');
         syncThumbBackdrop(true);
       };
-      /* Resizable Page Sidebar (mouse, trackpad, pen & touch) */
+      /* Resizable Right Page Sidebar (mouse, trackpad, pen & touch) */
       (() => {
         const wrap = $('thumb-rail-wrap');
         const resizer = $('thumb-resizer');
         const applyRailW = (w) => {
-          const maxW = Math.min(340, Math.max(120, window.innerWidth - 88));
-          const clamped = Math.max(92, Math.min(maxW, Math.round(w)));
+          const maxW = Math.min(360, Math.max(120, window.innerWidth - 96));
+          const clamped = Math.max(96, Math.min(maxW, Math.round(w)));
           wrap.style.setProperty('--rail-w', `${clamped}px`);
           return clamped;
         };
         try {
           const savedW = Number(localStorage.getItem('inksheet_rail_w'));
-          if (savedW >= 92 && savedW <= 340) applyRailW(savedW);
+          if (savedW >= 96 && savedW <= 360) applyRailW(savedW);
         } catch (_) {}
         let rDrag = null;
         resizer.addEventListener('pointerdown', (e) => {
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
           e.preventDefault(); e.stopPropagation();
           try { resizer.setPointerCapture(e.pointerId); } catch (_) {}
           resizer.classList.add('dragging');
@@ -2718,17 +2737,24 @@
         resizer.addEventListener('pointermove', (e) => {
           if (!rDrag || e.pointerId !== rDrag.pid) return;
           e.preventDefault();
-          applyRailW(rDrag.startW + (e.clientX - rDrag.startX));
+          // Right-docked sidebar: dragging left increases width
+          applyRailW(rDrag.startW + (rDrag.startX - e.clientX));
         });
         const stopResize = (e) => {
           if (!rDrag || (e && e.pointerId !== rDrag.pid)) return;
           const finalW = Math.round(wrap.getBoundingClientRect().width || rDrag.startW);
+          try { if (e && resizer.hasPointerCapture && resizer.hasPointerCapture(e.pointerId)) resizer.releasePointerCapture(e.pointerId); } catch (_) {}
           rDrag = null;
           resizer.classList.remove('dragging');
           try { localStorage.setItem('inksheet_rail_w', String(finalW)); } catch (_) {}
         };
         resizer.addEventListener('pointerup', stopResize);
         resizer.addEventListener('pointercancel', stopResize);
+        resizer.addEventListener('lostpointercapture', stopResize);
+        window.addEventListener('resize', () => {
+          const cur = Number(String(wrap.style.getPropertyValue('--rail-w') || '').replace('px', ''));
+          if (cur > 0) applyRailW(cur);
+        }, { passive: true });
       })();
       $('page-jump').onchange = () => pdfStudio.jumpToPage($('page-jump').value);
       $('page-jump').onkeydown = (e) => { if (e.key === 'Enter') { pdfStudio.jumpToPage($('page-jump').value); $('page-jump').blur(); } };
