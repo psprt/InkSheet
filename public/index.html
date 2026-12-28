@@ -104,16 +104,21 @@
     }
     .topbar-inner {
       position: relative;
-      height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      height: 48px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      align-items: center;
+      gap: 10px;
       pointer-events: none;
     }
     .topbar .brand,
     .topbar .status-chip,
     .topbar .nav-right { pointer-events: auto; }
-    .brand-row { display: flex; align-items: center; gap: 8px; flex-shrink: 0; pointer-events: none; }
+    .brand-row { display: flex; align-items: center; gap: 8px; flex-shrink: 0; pointer-events: none; justify-self: start; }
     .topbar-center {
-      position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-      max-width: min(460px, calc(100% - 500px)); flex: none; padding: 0;
+      position: static; transform: none;
+      justify-self: center;
+      max-width: min(460px, 44vw); flex: none; padding: 0;
       display: flex; align-items: center; justify-content: center; gap: 6px;
       background: transparent !important; border: none !important; box-shadow: none !important;
       overflow: visible; pointer-events: none;
@@ -122,24 +127,22 @@
     .status-chip {
       box-sizing: border-box;
       display: inline-flex; align-items: center; gap: 6px;
-      max-width: 100%; min-width: 0; height: 28px; padding: 0 3px;
+      max-width: 100%; min-width: 0; height: 28px; padding: 0 4px;
+      border: none;
       border-radius: 999px;
-      overflow: hidden;
-      backdrop-filter: blur(16px) saturate(180%);
-      -webkit-backdrop-filter: blur(16px) saturate(180%);
+      backdrop-filter: blur(12px) saturate(160%);
+      -webkit-backdrop-filter: blur(12px) saturate(160%);
       font-family: var(--mono); font-size: 11px; line-height: 1;
-      isolation: isolate;
+      -webkit-font-smoothing: antialiased;
     }
     html[data-theme="light"] .status-chip {
-      background: rgba(255, 255, 255, 0.72);
-      border: 1px solid rgba(15, 23, 42, 0.12);
-      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+      background: rgba(255, 255, 255, 0.86);
+      box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.11), 0 1px 4px rgba(15, 23, 42, 0.06);
       color: #334155;
     }
     html[data-theme="dark"] .status-chip {
-      background: rgba(18, 23, 34, 0.76);
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+      background: rgba(20, 25, 36, 0.86);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16), 0 2px 10px rgba(0, 0, 0, 0.28);
       color: #CBD5E1;
     }
     .topbar .btn:not(.active):not(.primary):not(.accent):not(.danger) {
@@ -306,7 +309,7 @@
     }
     .doc-pill.show { display: inline-flex; }
 
-    .nav-right { display: flex; align-items: center; gap: 5px; }
+    .nav-right { display: flex; align-items: center; gap: 5px; justify-self: end; }
     .btn {
       appearance: none; height: 28px; padding: 0 9px; border-radius: 7px;
       border: 1px solid var(--line-strong); background: var(--card); color: var(--ink);
@@ -490,7 +493,7 @@
     }
     /* Sync centered filename capsule with toolbar auto-hide / pin state */
     html[data-tb-autohide="1"]:not(.tb-peek):not([data-doc-empty="1"]) .topbar-center {
-      transform: translate(-50%, calc(-100% - 28px));
+      transform: translateY(calc(-100% - 28px));
       opacity: 0;
       pointer-events: none !important;
     }
@@ -511,12 +514,12 @@
       padding-top: calc(58px + env(safe-area-inset-top));
     }
 
-    /* Desktop Vertical Left Dock (Transparent Floating Pills) */
+    /* Desktop Vertical RIGHT Dock (Transparent Floating Pills) */
     @media (min-width: 681px) {
       html[data-dock="left"] .studio:not([data-doc="empty"]) { flex-direction: row; }
       html[data-dock="left"] .toolbar {
         top: calc(48px + env(safe-area-inset-top));
-        bottom: 0; left: 0; right: auto;
+        bottom: 0; left: auto; right: 0;
         width: 88px;
         flex-direction: column;
         align-items: stretch;
@@ -524,21 +527,21 @@
         overflow-x: hidden;
         touch-action: pan-y;
         overscroll-behavior-y: contain;
-        padding: 10px 10px 20px 8px;
+        padding: 10px 8px 20px 10px;
         gap: 4px;
         scrollbar-width: none;
       }
       html[data-dock="left"][data-tb-autohide="1"]:not(.tb-peek) .toolbar {
-        transform: translateX(calc(-100% - 16px));
+        transform: translateX(calc(100% + 16px));
       }
       html[data-dock="left"] .pdf-viewport,
       html[data-dock="left"] .img-stage {
         padding-top: calc(58px + env(safe-area-inset-top));
       }
       html[data-dock="left"][data-tb-autohide="0"]:not(.zen-mode) .pdf-viewport,
-      html[data-dock="left"][data-tb-autohide="0"]:not(.zen-mode) .img-stage { padding-left: 88px; }
+      html[data-dock="left"][data-tb-autohide="0"]:not(.zen-mode) .img-stage { padding-right: 88px; }
       html[data-dock="left"][data-tb-autohide="1"] .pdf-viewport,
-      html[data-dock="left"][data-tb-autohide="1"] .img-stage { padding-left: 18px; }
+      html[data-dock="left"][data-tb-autohide="1"] .img-stage { padding-right: 18px; }
       html[data-dock="left"] .toolbar .btn {
         width: 100%; height: 26px; padding: 0 3px; font-size: 10px;
         overflow: hidden; text-overflow: ellipsis;
@@ -617,17 +620,17 @@
     }
     .thumb-backdrop { display: none; }
 
-    /* PDF Stage — page sidebar docked on RIGHT to stay clear of left toolbar & maximize canvas */
+    /* PDF Stage — page sidebar docked on LEFT (clear of right-side vertical toolbar) */
     .pdf-body { flex: 1; min-height: 0; display: flex; flex-direction: row; position: relative; }
     .thumb-rail-wrap {
-      position: relative; display: flex; flex-shrink: 0; order: 2;
+      position: relative; display: flex; flex-shrink: 0; order: 0;
       width: var(--rail-w, 156px); min-width: 96px; max-width: min(360px, calc(100vw - 96px));
       z-index: 20;
     }
     .thumb-rail-wrap.collapsed { display: none; }
     .thumb-rail {
       width: 100%; height: 100%; overflow-y: auto; container-type: inline-size;
-      background: var(--card); border-left: 1px solid var(--line);
+      background: var(--card); border-right: 1px solid var(--line);
       padding: calc(58px + env(safe-area-inset-top)) 9px 18px;
       display: flex; flex-direction: column; gap: 8px;
       transition: padding-top 0.26s cubic-bezier(0.16, 1, 0.3, 1);
@@ -642,7 +645,7 @@
       padding-top: calc(58px + env(safe-area-inset-top));
     }
     .thumb-resizer {
-      position: absolute; left: -6px; right: auto; top: 0; bottom: 0; width: 12px;
+      position: absolute; right: -6px; left: auto; top: 0; bottom: 0; width: 12px;
       cursor: col-resize; z-index: 25; touch-action: none;
     }
     .thumb-resizer::after {
@@ -1094,7 +1097,7 @@
 
     @media (max-width: 680px) {
       .topbar { padding: env(safe-area-inset-top) 8px 0; }
-      .topbar-inner { gap: 4px; height: 46px; }
+      .topbar-inner { display: flex; justify-content: space-between; gap: 4px; height: 46px; }
       .brand span { display: none; }
       .topbar-center { position: static; transform: none; flex: 1; max-width: none; justify-content: center; padding: 0 2px; }
       .status-chip { height: 26px; padding: 0 3px; font-size: 10.5px; gap: 5px; }
@@ -1134,8 +1137,8 @@
       .pdf-viewport { padding: 10px 8px max(18px, calc(env(safe-area-inset-bottom) + 14px)); gap: 12px; }
       .img-stage { padding: 10px 8px max(18px, calc(env(safe-area-inset-bottom) + 14px)); }
       .thumb-rail { padding-bottom: max(18px, calc(env(safe-area-inset-bottom) + 14px)); }
-      .thumb-rail-wrap { position: absolute; right: 0; left: auto; top: 0; bottom: 0; z-index: 30; box-shadow: -8px 0 28px rgba(0, 0, 0, 0.24); }
-      .thumb-resizer { left: -10px; right: auto; width: 20px; }
+      .thumb-rail-wrap { position: absolute; left: 0; right: auto; top: 0; bottom: 0; z-index: 30; box-shadow: 8px 0 28px rgba(0, 0, 0, 0.24); }
+      .thumb-resizer { right: -10px; left: auto; width: 20px; }
       .thumb-resizer::after { left: 9px; }
       .thumb-backdrop {
         display: block; position: absolute; inset: 0; z-index: 25;
@@ -1181,10 +1184,10 @@
             <path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
           </svg>
         </button>
-        <button type="button" class="btn sq hide-xs" id="btn-dock" data-i18n-title="dock_left_title" title="工具栏靠左">
+        <button type="button" class="btn sq hide-xs" id="btn-dock" data-i18n-title="dock_left_title" title="工具栏靠右">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" style="width:14px;height:14px;">
             <rect x="2" y="2.5" width="12" height="11" rx="1.8"/>
-            <line id="dock-ico-line" x1="5.5" y1="2.5" x2="5.5" y2="13.5"/>
+            <line id="dock-ico-line" x1="10.5" y1="2.5" x2="10.5" y2="13.5"/>
           </svg>
         </button>
         <button type="button" class="btn sq hide-xs" id="btn-keys" data-i18n-title="keys_title" title="快捷键 (?)">?</button>
@@ -1317,14 +1320,14 @@
       </div>
     </div>
 
-    <!-- PDF Canvas Area (right-docked thumb-rail collapsed by default!) -->
+    <!-- PDF Canvas Area (left-docked thumb-rail collapsed by default; clear of right toolbar!) -->
     <div class="pdf-body" id="pdf-body">
-      <div class="pdf-viewport" id="pdf-viewport"></div>
       <div class="thumb-backdrop hidden" id="thumb-backdrop"></div>
       <div class="thumb-rail-wrap collapsed" id="thumb-rail-wrap">
-        <div class="thumb-resizer" id="thumb-resizer" title="拖拽调节宽度"></div>
         <aside class="thumb-rail" id="thumb-rail"></aside>
+        <div class="thumb-resizer" id="thumb-resizer" title="拖拽调节宽度"></div>
       </div>
+      <div class="pdf-viewport" id="pdf-viewport"></div>
     </div>
 
     <!-- Floating PDF Crop Bar -->
@@ -2263,8 +2266,8 @@
         try { localStorage.setItem('inksheet_dock', next); } catch (_) {}
         const ln = $('dock-ico-line');
         if (next === 'left') {
-          ln.setAttribute('x1', '5.5'); ln.setAttribute('y1', '2.5');
-          ln.setAttribute('x2', '5.5'); ln.setAttribute('y2', '13.5');
+          ln.setAttribute('x1', '10.5'); ln.setAttribute('y1', '2.5');
+          ln.setAttribute('x2', '10.5'); ln.setAttribute('y2', '13.5');
           $('btn-dock').setAttribute('title', t('dock_top_title'));
         } else {
           ln.setAttribute('x1', '2'); ln.setAttribute('y1', '5.8');
@@ -2360,10 +2363,10 @@
         const tbH = (topbarEl ? topbarEl.getBoundingClientRect().bottom : 48);
         const isOpen = document.documentElement.classList.contains('tb-peek');
         if (isLeft) {
-          if (e.clientX <= 14 && e.clientY >= tbH - 2) showTbPeek();
+          if (e.clientX >= window.innerWidth - 14 && e.clientY >= tbH - 2) showTbPeek();
           else if (isOpen) {
             const r = mainToolbar.getBoundingClientRect();
-            if (e.clientX <= r.right + 10 && e.clientY >= r.top - 8 && e.clientY <= r.bottom + 8) {
+            if (e.clientX >= r.left - 10 && e.clientY >= r.top - 8 && e.clientY <= r.bottom + 8) {
               clearTimeout(tbHideTimer); tbHideTimer = 0;
             } else if (!tbHideTimer) hideTbPeekSoon();
           }
@@ -2392,11 +2395,11 @@
         const tbH = (topbarEl ? topbarEl.getBoundingClientRect().bottom : 48);
         const isOpen = document.documentElement.classList.contains('tb-peek');
         if (!isOpen) {
-          if (isLeft && t0.clientX <= 38) tbSwipe = { dir: 'open-left', sx: t0.clientX, sy: t0.clientY };
+          if (isLeft && t0.clientX >= window.innerWidth - 38) tbSwipe = { dir: 'open-right', sx: t0.clientX, sy: t0.clientY };
           else if (!isLeft && t0.clientY >= 0 && t0.clientY <= tbH + 40) tbSwipe = { dir: 'open-top', sx: t0.clientX, sy: t0.clientY };
           else tbSwipe = null;
         } else if (mainToolbar.contains(e.target)) {
-          tbSwipe = { dir: isLeft ? 'close-left' : 'close-top', sx: t0.clientX, sy: t0.clientY };
+          tbSwipe = { dir: isLeft ? 'close-right' : 'close-top', sx: t0.clientX, sy: t0.clientY };
         } else {
           tbSwipe = null;
         }
@@ -2407,9 +2410,9 @@
         const dx = t1.clientX - tbSwipe.sx;
         const dy = t1.clientY - tbSwipe.sy;
         if (tbSwipe.dir === 'open-top' && dy >= 24 && Math.abs(dy) > Math.abs(dx) * 1.4) { showTbPeek(); tbSwipe = null; }
-        else if (tbSwipe.dir === 'open-left' && dx >= 26 && Math.abs(dx) > Math.abs(dy) * 1.4) { showTbPeek(); tbSwipe = null; }
+        else if (tbSwipe.dir === 'open-right' && dx <= -26 && Math.abs(dx) > Math.abs(dy) * 1.4) { showTbPeek(); tbSwipe = null; }
         else if (tbSwipe.dir === 'close-top' && dy <= -26 && Math.abs(dy) > Math.abs(dx) * 1.4) { hideTbPeekNow(); tbSwipe = null; }
-        else if (tbSwipe.dir === 'close-left' && dx <= -26 && Math.abs(dx) > Math.abs(dy) * 1.4) { hideTbPeekNow(); tbSwipe = null; }
+        else if (tbSwipe.dir === 'close-right' && dx >= 26 && Math.abs(dx) > Math.abs(dy) * 1.4) { hideTbPeekNow(); tbSwipe = null; }
       }, { passive: true, capture: true });
       window.addEventListener('touchend', () => { tbSwipe = null; }, { passive: true, capture: true });
       // Tap outside topbar/toolbar on canvas closes peeked toolbar (keeps close-doc × and header buttons clickable)
@@ -2447,7 +2450,7 @@
         const vw = window.innerWidth;
         let left = r.left, top = r.bottom + 6;
         if (document.documentElement.getAttribute('data-dock') === 'left' && vw > 680) {
-          left = r.right + 8;
+          left = r.left - pw - 8;
           top = r.top;
           if (top + ph > vh - 10) top = Math.max(8, vh - ph - 10);
         } else {
@@ -2712,7 +2715,7 @@
         $('btn-toggle-thumbs').classList.remove('active');
         syncThumbBackdrop(true);
       };
-      /* Resizable Right Page Sidebar (mouse, trackpad, pen & touch) */
+      /* Resizable Left Page Sidebar (mouse, trackpad, pen & touch) */
       (() => {
         const wrap = $('thumb-rail-wrap');
         const resizer = $('thumb-resizer');
@@ -2737,8 +2740,8 @@
         resizer.addEventListener('pointermove', (e) => {
           if (!rDrag || e.pointerId !== rDrag.pid) return;
           e.preventDefault();
-          // Right-docked sidebar: dragging left increases width
-          applyRailW(rDrag.startW + (rDrag.startX - e.clientX));
+          // Left-docked sidebar: dragging right increases width
+          applyRailW(rDrag.startW + (e.clientX - rDrag.startX));
         });
         const stopResize = (e) => {
           if (!rDrag || (e && e.pointerId !== rDrag.pid)) return;
