@@ -446,6 +446,18 @@
     }
     .tb-sep { width: 1px; height: 16px; background: var(--line-strong); flex-shrink: 0; margin: 0 2px; opacity: 0.6; }
     .tb-inline-pair { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; }
+    #page-jump {
+      -moz-appearance: textfield;
+      appearance: textfield;
+      padding: 0;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    #page-jump::-webkit-outer-spin-button,
+    #page-jump::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
     .swatch-group { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
     .swatch {
       width: 18px; height: 18px; border-radius: 50%; border: none;
@@ -1203,7 +1215,7 @@
       <!-- PDF-only Prefix: Pages & Jump -->
       <button type="button" class="btn only-pdf" id="btn-toggle-thumbs" data-i18n="thumbs">页面</button>
       <div class="tb-inline-pair only-pdf">
-        <input class="inp" id="page-jump" type="number" min="1" value="1" data-i18n-title="page_jump_title" style="width:42px;height:26px;font-family:var(--mono);font-size:11px;padding:0 4px;text-align:center;" />
+        <input class="inp" id="page-jump" type="number" inputmode="numeric" min="1" value="1" data-i18n-title="page_jump_title" style="width:42px;height:26px;font-family:var(--mono);font-size:11px;padding:0;text-align:center;" />
         <span id="page-total" style="font-family:var(--mono);font-size:10.5px;flex-shrink:0;">/ 0</span>
       </div>
       <div class="tb-sep only-pdf"></div>
