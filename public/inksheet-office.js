@@ -1014,6 +1014,127 @@
     return await pagesCanvasesToPdf(canvases, PW, PH);
   }
 
+  function escHtml(s) {
+    return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  async function pdfToMarkdown(pdfStudio) {
+    const out = [];
+    for (let i = 0; i < pdfStudio.pages.length; i++) {
+      const lines = await extractPageLines(pdfStudio, i);
+      out.push(`## Page ${i + 1}`);
+      out.push('');
+      if (!lines.length) {
+        out.push('_(No extractable text)_');
+      } else {
+        const medianFs = lines.map((l) => l.fs).sort((a, b) => a - b)[Math.floor(lines.length / 2)] || 11;
+        for (const ln of lines) {
+          const txt = ln.text.trim();
+          if (!txt) continue;
+          if (ln.fs >= medianFs * 1.28 && txt.length < 100) out.push(`### ${txt}`);
+          else out.push(txt);
+        }
+      }
+      out.push('');
+    }
+    return new Blob([out.join('\n').trim() + '\n'], { type: 'text/markdown;charset=utf-8' });
+  }
+
+  async function pdfToHtml(pdfStudio) {
+    const title = escHtml((pdfStudio.fileName || 'document').replace(/\.pdf$/i, ''));
+    const sections = [];
+    for (let i = 0; i < pdfStudio.pages.length; i++) {
+      const lines = await extractPageLines(pdfStudio, i);
+      const medianFs = lines.length ? (lines.map((l) => l.fs).sort((a, b) => a - b)[Math.floor(lines.length / 2)] || 11) : 11;
+      const body = lines.map((ln) => {
+        const txt = ln.text.trim();
+        if (!txt) return '';
+        if (ln.fs >= medianFs * 1.28 && txt.length < 100) return `<h3>${escHtml(txt)}</h3>`;
+        return `<p>${escHtml(txt)}</p>`;
+      }).filter(Boolean).join('\n');
+      sections.push(`<section class="page"><h2>Page ${i + 1}</h2>\n${body || '<p><em>(Empty page)</em></p>'}\n</section>`);
+    }
+    const html = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>${title}</title>
+<style>
+  body { margin: 0; padding: 32px 20px; background: #F7F6F2; color: #15171C; font-family: -apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC","Segoe UI",sans-serif; line-height: 1.65; }
+  main { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+  h1 { margin: 0 0 6px; font-size: 24px; }
+  .page { background: #FFFFFF; border: 1px solid rgba(15,23,42,0.1); border-radius: 12px; padding: 26px 30px; box-shadow: 0 4px 18px rgba(15,23,42,0.05); }
+  .page h2 { margin: 0 0 14px; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: #64748B; border-bottom: 1px solid rgba(15,23,42,0.08); padding-bottom: 8px; }
+  .page h3 { margin: 16px 0 8px; font-size: 17px; }
+  .page p { margin: 0 0 10px; font-size: 14.5px; }
+  @media print { body { background: #FFF; padding: 0; } .page { box-shadow: none; border: none; page-break-after: always; } }
+</style>
+</head>
+<body><main><h1>${title}</h1>\n${sections.join('\n')}\n</main></body></html>`;
+    return new Blob([html], { type: 'text/html;charset=utf-8' });
+  }
+
+  async function pdfToText(pdfStudio) {
+    const out = [];
+    for (let i = 0; i < pdfStudio.pages.length; i++) {
+      const lines = await extractPageLines(pdfStudio, i);
+      if (i > 0) out.push('\n' + '—'.repeat(24) + ` Page ${i + 1} ` + '—'.repeat(24) + '\n');
+      else out.push(`--- Page 1 ---\n`);
+      for (const ln of lines) {
+        if (ln.text.trim()) out.push(ln.text.trim());
+      }
+    }
+    return new Blob([out.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' });
+  }
+
+  function htmlToMarkdownText(htmlText) {
+    const doc = new DOMParser().parseFromString(String(htmlText || ''), 'text/html');
+    doc.querySelectorAll('script,style,noscript,svg').forEach((el) => el.remove());
+    const lines = [];
+    const walk = (node) => {
+      if (node.nodeType === 3) {
+        const t = node.textContent.replace(/\s+/g, ' ');
+        if (t.trim()) lines.push(t.trim());
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      const tag = node.tagName.toUpperCase();
+      if (/^H[1-4]$/.test(tag)) {
+        const lvl = Number(tag[1]);
+        const txt = node.textContent.replace(/\s+/g, ' ').trim();
+        if (txt) lines.push('#'.repeat(lvl) + ' ' + txt, '');
+      } else if (tag === 'LI') {
+        const txt = node.textContent.replace(/\s+/g, ' ').trim();
+        if (txt) lines.push('- ' + txt);
+      } else if (tag === 'P' || tag === 'BLOCKQUOTE' || tag === 'PRE') {
+        const txt = node.textContent.replace(/\s+/g, ' ').trim();
+        if (txt) lines.push(txt, '');
+      } else if (tag === 'BR') {
+        lines.push('');
+      } else {
+        Array.from(node.childNodes).forEach(walk);
+      }
+    };
+    walk(doc.body || doc.documentElement);
+    return lines.join('\n');
+  }
+
+  function rtfToPlainText(rtf) {
+    let s = String(rtf || '');
+    s = s.replace(/\\par[d]?\b/g, '\n').replace(/\\line\b/g, '\n').replace(/\\tab\b/g, '\t');
+    s = s.replace(/\{\\(?:fonttbl|colortbl|stylesheet|info|pict|object|header|footer|\*)[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g, '');
+    s = s.replace(/\\u(-?\d+)\??/g, (_, n) => {
+      let code = Number(n);
+      if (code < 0) code += 65536;
+      return String.fromCharCode(code);
+    });
+    s = s.replace(/\\'([0-9a-fA-F]{2})/g, (_, hx) => String.fromCharCode(parseInt(hx, 16)));
+    s = s.replace(/\\[a-zA-Z]+-?\d* ?/g, '');
+    s = s.replace(/[{}]/g, '').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n');
+    return s.trim();
+  }
+
   async function officeFileToPdfBytes(file) {
     const name = String(file.name || '').toLowerCase();
     const u8 = new Uint8Array(await file.arrayBuffer());
@@ -1021,6 +1142,8 @@
     if (name.endsWith('.xlsx')) return await xlsxToPdfBytes(u8);
     if (name.endsWith('.pptx')) return await pptxToPdfBytes(u8);
     if (name.endsWith('.csv')) return await renderSheetsToPdfBytes([{ name: file.name, rows: parseCsvRows(dec.decode(u8)) }]);
+    if (name.endsWith('.html') || name.endsWith('.htm')) return await plainTextToPdfBytes(htmlToMarkdownText(dec.decode(u8)), true);
+    if (name.endsWith('.rtf')) return await plainTextToPdfBytes(rtfToPlainText(dec.decode(u8)), false);
     if (name.endsWith('.md')) return await plainTextToPdfBytes(dec.decode(u8), true);
     if (name.endsWith('.txt')) return await plainTextToPdfBytes(dec.decode(u8), false);
     throw new Error('Unsupported format: ' + file.name);
@@ -1030,6 +1153,9 @@
     pdfToDocx,
     pdfToPptx,
     pdfToXlsx,
+    pdfToMarkdown,
+    pdfToHtml,
+    pdfToText,
     docxToPdfBytes,
     xlsxToPdfBytes,
     pptxToPdfBytes,

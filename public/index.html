@@ -119,7 +119,7 @@
     .topbar-center {
       position: static; transform: none;
       justify-self: center;
-      max-width: min(460px, 44vw); flex: none; padding: 0;
+      max-width: min(440px, calc(100vw - 440px)); min-width: 0; flex: none; padding: 0;
       display: flex; align-items: center; justify-content: center; gap: 6px;
       background: transparent !important; border: none !important; box-shadow: none !important;
       overflow: visible; pointer-events: none;
@@ -192,6 +192,19 @@
       color: #BAE6FD !important;
       border-color: rgba(56, 189, 248, 0.45) !important;
     }
+    html[data-theme="light"][data-tb-autohide="0"] #btn-tb-pin {
+      background: var(--accent-soft) !important;
+      color: var(--accent) !important;
+      border-color: rgba(2, 132, 199, 0.35) !important;
+    }
+    #main-toolbar .tb-pin-pair {
+      display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+    }
+    #main-toolbar #btn-tb-pin,
+    #main-toolbar #btn-dock {
+      width: 28px; min-width: 28px; flex-shrink: 0;
+      display: inline-flex; align-items: center; justify-content: center; padding: 0;
+    }
     .topbar .brand {
       background: transparent !important;
       border: none !important;
@@ -201,11 +214,25 @@
     }
     html[data-theme="light"] .topbar .brand { color: #0F172A; }
     html[data-theme="dark"] .topbar .brand { color: #F8FAFC; }
-    html[data-brand-ink="dark"] .topbar .brand { color: #0F172A; }
-    html[data-brand-ink="light"] .topbar .brand { color: #F8FAFC; }
-    html .topbar .brand:hover {
-      background: var(--surface) !important;
-      color: var(--ink) !important;
+    html[data-brand-ink="dark"] .topbar .brand { color: #0F172A !important; }
+    html[data-brand-ink="light"] .topbar .brand { color: #F8FAFC !important; }
+    html[data-theme="dark"] .topbar .brand img {
+      box-shadow: 0 0 0 1px rgba(248, 250, 252, 0.22);
+    }
+    html[data-theme="light"] .topbar .brand img {
+      box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12);
+    }
+    html[data-brand-icon-ink="light"] .topbar .brand img {
+      box-shadow: 0 0 0 1px rgba(248, 250, 252, 0.22);
+    }
+    html[data-brand-icon-ink="dark"] .topbar .brand img {
+      box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12);
+    }
+    @media (hover: hover) and (pointer: fine) {
+      html .topbar .brand:hover {
+        background: var(--surface) !important;
+        color: var(--ink) !important;
+      }
     }
     .status-chip:not(.has-doc) { padding: 0 12px; }
     #status-left {
@@ -298,9 +325,18 @@
       display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px; margin-left: -6px;
       border-radius: 9px; font-weight: 800; font-size: 14.5px; letter-spacing: -0.02em;
       cursor: pointer; transition: background-color 0.15s ease;
+      -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+      touch-action: manipulation;
     }
-    .brand:hover { background: var(--surface); }
-    .brand img { width: 25px; height: 25px; border-radius: 7px; display: block; }
+    @media (hover: hover) and (pointer: fine) {
+      .brand:hover { background: var(--surface); }
+    }
+    .brand img { width: 25px; height: 25px; border-radius: 7px; display: block; transition: box-shadow 0.18s ease; }
+    .brand img, .brand span {
+      pointer-events: none;
+      -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+      -webkit-user-drag: none;
+    }
     .doc-pill {
       display: none; align-items: center; justify-content: center;
       height: 20px; padding: 0 8px; border-radius: 999px; flex-shrink: 0;
@@ -587,6 +623,9 @@
         justify-content: center; gap: 6px; padding: 5px;
       }
       html[data-dock="left"] .toolbar .icon-picker-btn { width: 100%; height: 26px; }
+      html[data-dock="left"] .toolbar .tb-pin-pair { width: 100%; gap: 4px; }
+      html[data-dock="left"] .toolbar .tb-pin-pair #btn-tb-pin,
+      html[data-dock="left"] .toolbar .tb-pin-pair #btn-dock { flex: 1; width: auto; min-width: 0; height: 26px; }
       html[data-dock="left"] .toolbar #zoom-lbl,
       html[data-dock="left"] .toolbar #page-total {
         font-size: 10px !important; min-width: 0 !important; text-align: center;
@@ -704,6 +743,215 @@
       display: flex; flex-direction: column; align-items: center; gap: 16px;
       width: max-content; min-width: 100%; margin: 0 auto;
       transform-origin: 0 0; will-change: transform;
+    }
+    .pdf-pages-inner[data-view="two"] { gap: 16px; }
+    .pdf-spread-row {
+      display: flex; flex-direction: row; align-items: flex-start; justify-content: center; gap: 14px;
+    }
+    .pdf-pages-inner[data-view="multi"] {
+      display: grid;
+      grid-template-columns: repeat(var(--pdf-cols, 3), max-content);
+      justify-content: center; align-items: start; gap: 14px;
+    }
+    /* Review Comments Pins & Layer */
+    .comment-layer {
+      position: absolute; inset: 0; z-index: 5; pointer-events: none;
+    }
+    .comment-layer.place-mode {
+      pointer-events: auto; cursor: crosshair; z-index: 8;
+    }
+    .comment-layer.pins-hidden { display: none; }
+    .comment-pin {
+      position: absolute; transform: translate(-50%, -50%);
+      width: 24px; height: 24px; border-radius: 50%;
+      border: 2px solid #FFFFFF; padding: 0;
+      background: var(--pin-color, #F59E0B); color: #FFFFFF;
+      font-family: var(--mono); font-size: 11px; font-weight: 800; line-height: 1;
+      display: inline-flex; align-items: center; justify-content: center;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+      cursor: pointer; pointer-events: auto;
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+    }
+    .comment-layer.pins-passive .comment-pin { pointer-events: none; }
+    .comment-pin:hover { transform: translate(-50%, -50%) scale(1.12); }
+    .comment-pin.is-active {
+      transform: translate(-50%, -50%) scale(1.18);
+      box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.45), 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+    .comment-pin.is-resolved { opacity: 0.72; }
+    @keyframes pinPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(2, 132, 199, 0.7); }
+      50% { box-shadow: 0 0 0 11px rgba(2, 132, 199, 0); }
+    }
+    .comment-pin.is-pulse { animation: pinPulse 0.55s ease 2; }
+    .comment-popover { width: 288px; z-index: 122; }
+    .cm-tags-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+    .cm-tag-btn {
+      height: 25px; border-radius: 7px; border: 1.5px solid var(--line);
+      background: var(--surface); color: var(--ink-2); font-size: 10.5px; font-weight: 700;
+      cursor: pointer; padding: 0 3px;
+    }
+    .cm-tag-btn.active { border-color: var(--tc, var(--accent)); background: color-mix(in srgb, var(--tc, var(--accent)) 16%, transparent); color: var(--ink); }
+    .cm-replies { display: flex; flex-direction: column; gap: 5px; max-height: 110px; overflow-y: auto; }
+    .cm-reply-item {
+      background: var(--surface); border-radius: 7px; padding: 5px 8px;
+      font-size: 11.5px; line-height: 1.4; color: var(--ink-2);
+    }
+    .cm-reply-meta { font-size: 10px; color: var(--muted); font-family: var(--mono); margin-bottom: 1px; }
+    .review-badge {
+      display: none; min-width: 16px; height: 16px; padding: 0 4px; margin-left: 2px;
+      border-radius: 999px; background: var(--danger); color: #FFFFFF;
+      font-family: var(--mono); font-size: 9.5px; font-weight: 700; line-height: 16px;
+    }
+    .review-badge.show { display: inline-flex; align-items: center; justify-content: center; }
+    .review-panel {
+      position: fixed; z-index: 40;
+      top: calc(96px + env(safe-area-inset-top));
+      right: 12px; bottom: max(12px, env(safe-area-inset-bottom));
+      width: min(350px, 34vw);
+      background: var(--card); border: 1px solid var(--line-strong);
+      border-radius: 14px; box-shadow: 0 18px 46px rgba(0, 0, 0, 0.22);
+      display: none; flex-direction: column; overflow: hidden;
+    }
+    .review-panel.open { display: flex; }
+    html.has-review-panel .pdf-viewport,
+    html.has-review-panel .img-stage { padding-right: calc(min(350px, 34vw) + 26px); }
+    html.zen-mode .review-panel,
+    html.zen-mode #pdf-search-bar,
+    html.zen-mode #pdf-redact-bar,
+    html.zen-mode #view-mode-popover,
+    html.zen-mode #comment-popover { display: none !important; }
+    .review-controls {
+      padding: 8px 10px; border-bottom: 1px solid var(--line);
+      display: flex; flex-direction: column; gap: 7px; flex-shrink: 0;
+    }
+    .review-toggles { display: flex; align-items: center; gap: 12px; font-size: 11px; color: var(--muted); }
+    .review-toggles label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+    .review-card {
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: 10px; padding: 8px 10px;
+      display: flex; flex-direction: column; gap: 4px; cursor: pointer;
+    }
+    .review-card:hover { border-color: var(--accent); }
+    .review-card.is-resolved { opacity: 0.65; }
+    .review-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 10.5px; }
+    .review-card-badge {
+      display: inline-flex; align-items: center; gap: 4px; font-weight: 700; font-family: var(--mono);
+    }
+    .review-card-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .review-card-body { font-size: 12px; line-height: 1.45; color: var(--ink); white-space: pre-wrap; word-break: break-word; }
+    .review-card-acts { display: inline-flex; gap: 4px; }
+    .review-card-acts button {
+      border: 1px solid var(--line); background: var(--card); color: var(--ink-2);
+      border-radius: 5px; height: 20px; min-width: 22px; font-size: 10.5px; cursor: pointer; padding: 0 5px;
+    }
+    .view-mode-popover { width: 228px; z-index: 116; }
+    /* Sidebar Tabs & Outline */
+    .rail-head {
+      padding: calc(56px + env(safe-area-inset-top)) 8px 6px;
+      background: var(--card); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
+      display: flex; flex-direction: column; gap: 6px; flex-shrink: 0;
+    }
+    html[data-dock="top"][data-tb-autohide="0"] .rail-head,
+    html[data-dock="top"][data-tb-autohide="1"].tb-peek .rail-head {
+      padding-top: calc(104px + env(safe-area-inset-top));
+    }
+    .rail-head-acts { display: flex; align-items: center; gap: 4px; }
+    .rail-head-acts .btn { height: 24px; padding: 0 6px; font-size: 10.5px; flex: 1; }
+    .thumb-rail-wrap { flex-direction: column; }
+    .thumb-rail { padding-top: 8px !important; flex: 1; min-height: 0; }
+    .outline-rail {
+      display: none; flex: 1; min-height: 0; overflow-y: auto;
+      background: var(--card); border-right: 1px solid var(--line);
+      padding: 8px; flex-direction: column; gap: 3px;
+    }
+    .outline-rail.open { display: flex; }
+    .outline-item {
+      appearance: none; border: none; background: transparent; color: var(--ink-2);
+      text-align: left; font-size: 12px; padding: 5px 7px; border-radius: 6px;
+      cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .outline-item:hover { background: var(--surface); color: var(--ink); }
+    .outline-empty { font-size: 11.5px; color: var(--muted); text-align: center; padding: 20px 8px; }
+    /* Permanent Redaction Overlay & Bar */
+    .redact-layer { position: absolute; inset: 0; z-index: 7; pointer-events: none; }
+    .redact-layer.is-drawing { pointer-events: auto; cursor: crosshair; }
+    .redact-box {
+      position: absolute; background: rgba(0, 0, 0, 0.88);
+      border: 1.5px dashed #EF4444; box-sizing: border-box;
+    }
+    .redact-box.is-white { background: rgba(255, 255, 255, 0.94); border-color: #DC2626; }
+    .redact-box.is-preview { opacity: 0.7; }
+    .redact-del {
+      position: absolute; top: -9px; right: -9px; width: 18px; height: 18px;
+      border-radius: 50%; border: 1px solid #FFF; background: #DC2626; color: #FFF;
+      font-size: 11px; line-height: 1; padding: 0; cursor: pointer; pointer-events: auto;
+    }
+    /* Floating PDF Search Bar */
+    .pdf-search-bar {
+      position: fixed; top: calc(56px + env(safe-area-inset-top)); right: 14px; z-index: 120;
+      display: none; align-items: center; gap: 5px;
+      padding: 5px 8px; border-radius: 999px;
+      background: var(--card); border: 1px solid var(--line-strong);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+    }
+    .pdf-search-bar.open { display: inline-flex; }
+    .pdf-search-bar .inp { width: 165px; height: 26px; font-size: 12px; border-radius: 999px; padding: 0 10px; }
+    .pdf-search-bar #pdf-search-lbl { font-family: var(--mono); font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+    /* Full-Canvas Page Organizer & Compare Modals */
+    .org-modal { max-width: min(860px, calc(100vw - 24px)); height: min(82dvh, 720px); }
+    .org-toolbar { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+    .org-toolbar .btn { height: 26px; padding: 0 8px; font-size: 11px; }
+    .org-grid {
+      flex: 1; min-height: 0; overflow-y: auto;
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+      gap: 10px; padding: 4px; align-content: start;
+    }
+    .org-card {
+      position: relative; background: var(--surface); border: 2px solid var(--line);
+      border-radius: 10px; padding: 6px; cursor: pointer;
+      display: flex; flex-direction: column; gap: 5px;
+      transition: border-color 0.14s ease, background-color 0.14s ease;
+    }
+    .org-card.is-selected { border-color: var(--accent); background: var(--accent-soft); }
+    .org-card.is-drop { border-style: dashed; border-color: var(--ok); }
+    .org-thumb {
+      width: 100%; background: #FFF; border-radius: 4px; overflow: hidden;
+      display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 12px; color: #64748B;
+    }
+    .org-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .org-meta { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+    .org-chk {
+      position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; border-radius: 50%;
+      background: var(--accent); color: #FFF; font-size: 11px; font-weight: 800;
+      display: none; align-items: center; justify-content: center;
+    }
+    .org-card.is-selected .org-chk { display: inline-flex; }
+    .cmp-modal { max-width: min(1040px, calc(100vw - 24px)); height: min(86dvh, 760px); }
+    .cmp-visual-wrap {
+      flex: 1; min-height: 0; overflow: auto;
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px;
+    }
+    .cmp-card {
+      background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+      padding: 8px; display: flex; flex-direction: column; gap: 6px; align-items: center;
+    }
+    .cmp-card canvas { max-width: 100%; height: auto; background: #FFF; border: 1px solid var(--line); border-radius: 4px; }
+    .cmp-text-wrap {
+      flex: 1; min-height: 0; overflow: auto; display: none; flex-direction: column; gap: 2px;
+      font-family: var(--mono); font-size: 11.5px; background: var(--surface); padding: 10px; border-radius: 10px; border: 1px solid var(--line);
+    }
+    .cmp-line { white-space: pre-wrap; word-break: break-word; padding: 2px 6px; border-radius: 4px; }
+    .cmp-line.add { background: rgba(16, 185, 129, 0.16); color: var(--ok); }
+    .cmp-line.del { background: rgba(239, 68, 68, 0.15); color: var(--danger); text-decoration: line-through; }
+    @media (max-width: 680px) {
+      .review-panel {
+        top: auto; left: 8px; right: 8px;
+        bottom: max(8px, env(safe-area-inset-bottom));
+        width: auto; height: 46dvh; border-radius: 16px;
+      }
+      html.has-review-panel .pdf-viewport,
+      html.has-review-panel .img-stage { padding-right: 8px; padding-bottom: calc(48dvh + 16px); }
     }
     .img-stage { touch-action: pan-x pan-y; overscroll-behavior: contain; }
     .img-wrap { transform-origin: 0 0; will-change: transform; }
@@ -1093,7 +1341,13 @@
       text-shadow: none;
       opacity: 0.40;
       cursor: pointer;
+      -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+      touch-action: manipulation;
       transition: opacity 0.18s ease, color 0.18s ease, background-color 0.15s ease;
+    }
+    #zen-exit-btn svg, #zen-exit-btn span {
+      pointer-events: none;
+      -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
     }
     html[data-theme="light"] #zen-exit-btn { color: #0F172A; background: rgba(255, 255, 255, 0.28); border-color: rgba(15, 23, 42, 0.12); }
     html[data-theme="dark"] #zen-exit-btn { color: #F8FAFC; background: rgba(15, 23, 42, 0.30); border-color: rgba(248, 250, 252, 0.16); }
@@ -1106,6 +1360,15 @@
         top: calc(env(safe-area-inset-top) + 7px);
         left: 8px;
       }
+    }
+
+    @media (max-width: 1080px) and (min-width: 681px) {
+      .topbar-inner { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; }
+      .topbar-center { max-width: 100%; min-width: 0; justify-self: stretch; }
+      .status-chip { max-width: 100%; }
+      .nav-right { gap: 4px; }
+      .nav-right .btn { padding: 0 9px; font-size: 11.5px; }
+      .nav-right .btn.sq { width: 27px; padding: 0; }
     }
 
     @media (max-width: 680px) {
@@ -1176,7 +1439,7 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand-row">
-        <button type="button" class="brand" id="btn-brand-zen" data-i18n-title="fs_title" title="点击进入禅模式 (F)">
+        <button type="button" class="brand" id="btn-brand-zen" data-i18n-title="fs_title" title="点击进入禅模式 (F) · 右键或长按查看快捷键">
           <img src="./icon.svg" alt="InkSheet" />
           <span>InkSheet</span>
         </button>
@@ -1192,6 +1455,17 @@
       <div class="nav-right">
         <button type="button" class="btn primary" id="btn-open-file" data-i18n="open">导入</button>
         <button type="button" class="btn accent" id="btn-export-main" data-i18n="export">导出</button>
+        <button type="button" class="btn mini-lang" id="btn-lang" data-i18n="lang_btn" data-i18n-title="lang_title">EN</button>
+        <button type="button" class="btn sq" id="btn-theme" data-i18n-title="theme_title" title="切换主题">◐</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- UNIFIED PDF + IMAGE STUDIO -->
+  <section class="studio" id="studio-main" data-doc="empty">
+    <div class="toolbar" id="main-toolbar">
+      <!-- Toolbar Pin + Dock Switch Pair (Leftmost in top dock / Topmost twin pair in vertical right dock) -->
+      <div class="tb-inline-pair tb-pin-pair">
         <button type="button" class="btn sq" id="btn-tb-pin" data-i18n-title="tb_autohide_title" title="自动折叠工具栏 (\)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;">
             <path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
@@ -1203,22 +1477,15 @@
             <line id="dock-ico-line" x1="10.5" y1="2.5" x2="10.5" y2="13.5"/>
           </svg>
         </button>
-        <button type="button" class="btn sq hide-xs" id="btn-keys" data-i18n-title="keys_title" title="快捷键 (?)">?</button>
-        <button type="button" class="btn mini-lang" id="btn-lang" data-i18n="lang_btn" data-i18n-title="lang_title">EN</button>
-        <button type="button" class="btn sq" id="btn-theme" data-i18n-title="theme_title" title="切换主题">◐</button>
       </div>
-    </div>
-  </header>
-
-  <!-- UNIFIED PDF + IMAGE STUDIO -->
-  <section class="studio" id="studio-main" data-doc="empty">
-    <div class="toolbar" id="main-toolbar">
+      <div class="tb-sep" id="tb-pin-sep"></div>
       <!-- PDF-only Prefix: Pages & Jump -->
       <button type="button" class="btn only-pdf" id="btn-toggle-thumbs" data-i18n="thumbs">页面</button>
       <div class="tb-inline-pair only-pdf">
         <input class="inp" id="page-jump" type="number" inputmode="numeric" min="1" value="1" data-i18n-title="page_jump_title" style="width:42px;height:26px;font-family:var(--mono);font-size:11px;padding:0;text-align:center;" />
         <span id="page-total" style="font-family:var(--mono);font-size:10.5px;flex-shrink:0;">/ 0</span>
       </div>
+      <button type="button" class="btn only-pdf" id="btn-view-mode" data-i18n-title="view_mode_title" data-i18n="view_single">单页</button>
       <div class="tb-sep only-pdf"></div>
 
       <!-- Image-only Prefix: Crop, Ratio, Pixel Resize, Transform & Adjust -->
@@ -1259,6 +1526,7 @@
       <button type="button" class="btn" data-tool="rect" data-i18n="tool_rect" title="R">矩形</button>
       <button type="button" class="btn" data-tool="ellipse" data-i18n="tool_ellipse" title="O">椭圆</button>
       <button type="button" class="btn" data-tool="text" data-i18n="tool_text" title="T">文字</button>
+      <button type="button" class="btn" data-tool="comment" data-i18n="tool_comment" title="N">批注</button>
       <button type="button" class="btn" data-tool="eraser-stroke" data-i18n="tool_eraser_stroke" title="X">笔画橡皮</button>
       <button type="button" class="btn" data-tool="eraser-partial" data-i18n="tool_eraser_partial" title="E">局部橡皮</button>
       <div class="tb-sep"></div>
@@ -1306,6 +1574,9 @@
       <button type="button" class="btn only-pdf" id="btn-pdf-to-img" data-i18n="to_img">转图片</button>
       <button type="button" class="btn only-pdf" id="btn-imgs-to-pdf" data-i18n="imgs_to_pdf">图片转 PDF</button>
       <button type="button" class="btn only-pdf" id="btn-office-hub" data-i18n="office_hub">Office 互转</button>
+      <button type="button" class="btn only-pdf" id="btn-pdf-redact" data-i18n="redact">脱敏</button>
+      <button type="button" class="btn only-pdf" id="btn-pdf-compare" data-i18n="compare">对比</button>
+      <button type="button" class="btn" id="btn-review-panel"><span data-i18n="review">审阅</span><span class="review-badge" id="review-count-badge"></span></button>
       <button type="button" class="btn" id="btn-translate" data-i18n="translate">翻译</button>
 
       <!-- Image-only Suffix: Export Options -->
@@ -1337,7 +1608,18 @@
     <div class="pdf-body" id="pdf-body">
       <div class="thumb-backdrop hidden" id="thumb-backdrop"></div>
       <div class="thumb-rail-wrap collapsed" id="thumb-rail-wrap">
+        <div class="rail-head">
+          <div class="seg-pair" id="rail-tab-seg">
+            <button type="button" class="active" data-rtab="pages" data-i18n="tab_pages">页面</button>
+            <button type="button" data-rtab="outline" data-i18n="tab_outline">目录</button>
+          </div>
+          <div class="rail-head-acts">
+            <button type="button" class="btn" id="btn-open-organizer" data-i18n="organize">整理</button>
+            <button type="button" class="btn" id="btn-open-search" data-i18n-title="search_btn_title">⌕</button>
+          </div>
+        </div>
         <aside class="thumb-rail" id="thumb-rail"></aside>
+        <aside class="outline-rail" id="outline-list"></aside>
         <div class="thumb-resizer" id="thumb-resizer" title="拖拽调节宽度"></div>
       </div>
       <div class="pdf-viewport" id="pdf-viewport"></div>
@@ -1350,6 +1632,25 @@
       <button type="button" class="btn accent" id="btn-pdf-crop-all" data-i18n="pdf_crop_all">应用全部页</button>
       <button type="button" class="btn" id="btn-pdf-crop-reset" data-i18n="pdf_crop_reset">重置</button>
       <button type="button" class="btn" id="btn-pdf-crop-cancel" data-i18n="cancel">取消</button>
+    </div>
+
+    <!-- Floating PDF Redaction Bar -->
+    <div class="pdf-crop-bar" id="pdf-redact-bar">
+      <span id="pdf-redact-info" style="font-family:var(--mono);font-size:11px;color:var(--muted);padding:0 4px;white-space:nowrap;">0</span>
+      <button type="button" class="btn active" id="btn-redact-black" data-i18n="redact_black">涂黑</button>
+      <button type="button" class="btn" id="btn-redact-white" data-i18n="redact_white">白框</button>
+      <button type="button" class="btn danger" id="btn-redact-apply" data-i18n="redact_apply">应用永久脱敏</button>
+      <button type="button" class="btn" id="btn-redact-clear" data-i18n="redact_clear">清空</button>
+      <button type="button" class="btn" id="btn-redact-cancel" data-i18n="cancel">取消</button>
+    </div>
+
+    <!-- Floating In-Document PDF Search Bar -->
+    <div class="pdf-search-bar" id="pdf-search-bar">
+      <input class="inp" id="pdf-search-inp" type="search" data-i18n-ph="search_ph" placeholder="搜索文档文字..." />
+      <span id="pdf-search-lbl"></span>
+      <button type="button" class="btn sq" id="btn-search-prev" style="width:24px;height:24px;font-size:11px;">↑</button>
+      <button type="button" class="btn sq" id="btn-search-next" style="width:24px;height:24px;font-size:11px;">↓</button>
+      <button type="button" class="btn sq" id="btn-search-close" style="width:24px;height:24px;font-size:12px;">×</button>
     </div>
 
     <!-- Image Canvas Area -->
@@ -1421,10 +1722,88 @@
   </div>
 
   <!-- Unified Hidden File Inputs -->
-  <input type="file" id="inp-open-any" accept="application/pdf,image/*,.docx,.xlsx,.pptx,.csv,.md,.txt" multiple hidden />
+  <input type="file" id="inp-open-any" accept="application/pdf,image/*,.docx,.xlsx,.pptx,.html,.htm,.rtf,.csv,.md,.txt" multiple hidden />
   <input type="file" id="inp-pdf-merge" accept="application/pdf" multiple hidden />
   <input type="file" id="inp-imgs-pdf" accept="image/*" multiple hidden />
-  <input type="file" id="inp-office-import" accept=".docx,.xlsx,.pptx,.csv,.md,.txt" hidden />
+  <input type="file" id="inp-office-import" accept=".docx,.xlsx,.pptx,.html,.htm,.rtf,.csv,.md,.txt" hidden />
+  <input type="file" id="inp-compare-pdf" accept="application/pdf" hidden />
+
+  <!-- Page View Mode Popover (Single / Spread / Multi-Page Grid) -->
+  <div class="popover view-mode-popover" id="view-mode-popover">
+    <div class="pop-title"><span data-i18n="view_mode_title">页面视图</span></div>
+    <div class="seg-row" id="view-mode-seg">
+      <button type="button" class="active" data-vmode="single" data-i18n="view_single">单页</button>
+      <button type="button" data-vmode="two" data-i18n="view_two">双页</button>
+      <button type="button" data-vmode="multi" data-i18n="view_multi">多页</button>
+    </div>
+    <label class="chk-row" id="row-cover-solo" style="display:none;font-size:12px;">
+      <input type="checkbox" id="chk-cover-page" checked />
+      <span data-i18n="view_cover_solo">封面单页</span>
+    </label>
+    <div id="row-multi-cols" style="display:none;flex-direction:column;gap:5px;">
+      <span style="font-size:11px;color:var(--muted);" data-i18n="view_cols">列数</span>
+      <div class="seg-row" id="multi-cols-seg">
+        <button type="button" data-mcols="2">2</button>
+        <button type="button" class="active" data-mcols="3">3</button>
+        <button type="button" data-mcols="4">4</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Anchored Review Comment Popover -->
+  <div class="popover comment-popover" id="comment-popover">
+    <div class="pop-title">
+      <span id="cpop-title">#1</span>
+      <button type="button" class="btn sq" id="btn-cpop-close" style="height:22px;width:22px;font-size:12px;">×</button>
+    </div>
+    <div class="cm-tags-row" id="cpop-tags">
+      <button type="button" class="cm-tag-btn active" data-ctag="note" style="--tc:#F59E0B;" data-i18n="cm_tag_note">批注</button>
+      <button type="button" class="cm-tag-btn" data-ctag="issue" style="--tc:#EF4444;" data-i18n="cm_tag_issue">问题</button>
+      <button type="button" class="cm-tag-btn" data-ctag="suggest" style="--tc:#0284C7;" data-i18n="cm_tag_suggest">建议</button>
+      <button type="button" class="cm-tag-btn" data-ctag="ok" style="--tc:#10B981;" data-i18n="cm_tag_ok">已确认</button>
+    </div>
+    <input class="inp" id="cpop-author" data-i18n-ph="cm_author_ph" placeholder="审阅人（可选）" style="height:26px;font-size:11.5px;" />
+    <textarea class="inp" id="cpop-text" rows="3" data-i18n-ph="cm_text_ph" placeholder="输入批注内容..." style="height:auto;min-height:66px;padding:6px 8px;resize:vertical;font-size:12px;line-height:1.45;"></textarea>
+    <div class="cm-replies" id="cpop-replies"></div>
+    <div style="display:flex;gap:5px;">
+      <input class="inp" id="cpop-reply-inp" data-i18n-ph="cm_reply_ph" placeholder="添加回复..." style="flex:1;min-width:0;height:26px;font-size:11.5px;" />
+      <button type="button" class="btn" id="btn-cpop-reply" style="height:26px;padding:0 8px;font-size:11px;" data-i18n="cm_reply_btn">回复</button>
+    </div>
+    <div style="display:flex;gap:5px;">
+      <button type="button" class="btn" id="btn-cpop-resolve" style="height:27px;font-size:11px;" data-i18n="cm_resolve">标记已解决</button>
+      <button type="button" class="btn danger" id="btn-cpop-del" style="height:27px;font-size:11px;" data-i18n="cm_delete">删除</button>
+      <button type="button" class="btn primary" id="btn-cpop-save" style="flex:1;height:27px;font-size:11.5px;" data-i18n="cm_save">保存</button>
+    </div>
+  </div>
+
+  <!-- Review Comments Side Drawer -->
+  <aside class="review-panel" id="review-panel" aria-label="Review Comments">
+    <div class="trans-reader-head">
+      <div class="trans-reader-title">
+        <span data-i18n="cm_panel_title">审阅批注</span>
+        <span class="trans-provider-pill" id="review-stat-pill">0 / 0</span>
+      </div>
+      <div class="trans-reader-acts">
+        <button type="button" class="btn" id="btn-cm-export-md" data-i18n="cm_export_md">导出 MD</button>
+        <button type="button" class="btn sq" id="btn-cm-close" style="width:24px;height:24px;font-size:13px;">×</button>
+      </div>
+    </div>
+    <div class="review-controls">
+      <div class="seg-row" id="review-filter-seg">
+        <button type="button" class="active" data-cfilter="all" data-i18n="cm_filter_all">全部</button>
+        <button type="button" data-cfilter="open" data-i18n="cm_filter_open">待处理</button>
+        <button type="button" data-cfilter="resolved" data-i18n="cm_filter_resolved">已解决</button>
+      </div>
+      <input class="inp" id="review-search" type="search" data-i18n-ph="cm_search_ph" placeholder="搜索批注内容或审阅人..." style="height:26px;font-size:11.5px;" />
+      <div class="review-toggles">
+        <label><input type="checkbox" id="chk-show-pins" checked /><span data-i18n="cm_show_pins">显示标记</span></label>
+        <label><input type="checkbox" id="chk-export-comments" checked /><span data-i18n="cm_export_inc">导出含批注</span></label>
+      </div>
+    </div>
+    <div class="trans-reader-body" id="review-list">
+      <div class="trans-reader-empty" data-i18n="cm_empty_hint">切换到「批注」工具 (N)，在页面任意位置点击即可添加审阅批注</div>
+    </div>
+  </aside>
 
   <!-- Immersive Bilingual Side-by-Side Reader -->
   <aside class="trans-reader" id="trans-reader" aria-label="Bilingual Reader">
@@ -1543,10 +1922,13 @@
         <button type="button" class="btn" id="btn-exp-docx-img" data-i18n="office_docx_img">Word（高保真）</button>
         <button type="button" class="btn" id="btn-exp-pptx" data-i18n="office_pptx">PowerPoint (.pptx)</button>
         <button type="button" class="btn" id="btn-exp-xlsx" data-i18n="office_xlsx">Excel (.xlsx)</button>
+        <button type="button" class="btn" id="btn-exp-md" data-i18n="office_md">Markdown (.md)</button>
+        <button type="button" class="btn" id="btn-exp-html" data-i18n="office_html">HTML (.html)</button>
+        <button type="button" class="btn" id="btn-exp-txt" style="grid-column:span 2;" data-i18n="office_txt">纯文本 (.txt)</button>
       </div>
       <div style="height:1px;background:var(--line);margin:2px 0;"></div>
       <div style="font-size:11.5px;font-weight:700;color:var(--muted);" data-i18n="office_import_sec">导入 Office 转为 PDF</div>
-      <button type="button" class="btn primary" id="btn-office-import-go" data-i18n="office_import_btn">选择 .docx / .xlsx / .pptx / .csv / .md / .txt</button>
+      <button type="button" class="btn primary" id="btn-office-import-go" data-i18n="office_import_btn">选择 .docx / .xlsx / .pptx / .html / .rtf / .csv / .md / .txt</button>
       <div style="font-size:11px;color:var(--muted);text-align:center;" data-i18n="office_import_hint">也可直接拖入画布自动转换并进入编辑</div>
       <button type="button" class="btn" data-close="modal-office" data-i18n="close">关闭</button>
     </div>
@@ -1593,6 +1975,12 @@
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button type="button" class="btn primary" id="btn-do-split-range" style="flex:1;" data-i18n="split_extract">提取为 PDF</button>
         <button type="button" class="btn accent" id="btn-do-split-all" style="flex:1;" data-i18n="split_zip">逐页拆 ZIP</button>
+      </div>
+      <div style="height:1px;background:var(--line);"></div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <span style="font-size:11.5px;color:var(--muted);white-space:nowrap;" data-i18n="split_every_n">每 N 页拆 ZIP</span>
+        <input class="inp" id="split-every-n" type="number" min="1" value="5" style="width:64px;text-align:center;font-family:var(--mono);" />
+        <button type="button" class="btn" id="btn-do-split-n" style="flex:1;" data-i18n="split_every_n_btn">按页数拆 ZIP</button>
       </div>
       <button type="button" class="btn" data-close="modal-split" data-i18n="close">关闭</button>
     </div>
@@ -1663,6 +2051,62 @@
     </div>
   </div>
 
+  <!-- Full-Canvas Page Organizer Modal -->
+  <div class="modal-bg" id="modal-organize">
+    <div class="modal org-modal">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <strong style="font-size:14px;" data-i18n="org_title">页面网格整理</strong>
+        <span id="org-sel-count" style="font-family:var(--mono);font-size:11px;color:var(--muted);"></span>
+      </div>
+      <div class="org-toolbar">
+        <button type="button" class="btn" data-orgf="all" data-i18n="org_all">全选</button>
+        <button type="button" class="btn" data-orgf="none" data-i18n="org_none">取消</button>
+        <button type="button" class="btn" data-orgf="invert" data-i18n="org_invert">反选</button>
+        <button type="button" class="btn" data-orgf="odd" data-i18n="org_odd">奇数页</button>
+        <button type="button" class="btn" data-orgf="even" data-i18n="org_even">偶数页</button>
+        <button type="button" class="btn" data-orgf="portrait" data-i18n="org_portrait">纵向</button>
+        <button type="button" class="btn" data-orgf="landscape" data-i18n="org_landscape">横向</button>
+      </div>
+      <div class="org-grid" id="org-grid"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn" id="btn-org-rot" data-i18n="org_rot">旋转 90°</button>
+        <button type="button" class="btn accent" id="btn-org-extract" data-i18n="org_extract">提取 PDF</button>
+        <button type="button" class="btn danger" id="btn-org-del" data-i18n="org_del">删除选中</button>
+        <button type="button" class="btn" data-close="modal-organize" style="margin-left:auto;" data-i18n="close">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Compare Two PDFs Modal -->
+  <div class="modal-bg" id="modal-compare">
+    <div class="modal cmp-modal">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <strong style="font-size:14px;" data-i18n="compare_title">双文档版本对比</strong>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn primary" id="btn-cmp-pick" data-i18n="compare_pick">选择对比 PDF</button>
+          <div class="seg-pair" id="cmp-mode-seg" style="width:172px;">
+            <button type="button" class="active" data-cmode="visual" data-i18n="compare_visual">视觉对比</button>
+            <button type="button" data-cmode="text" data-i18n="compare_text">文本对比</button>
+          </div>
+          <label class="chk-row" style="font-size:11.5px;"><input type="checkbox" id="chk-cmp-diff" checked /><span data-i18n="compare_diff_only">差异高亮</span></label>
+        </div>
+      </div>
+      <div id="cmp-status" style="font-size:11.5px;color:var(--muted);"></div>
+      <div class="cmp-visual-wrap" id="cmp-visual-wrap">
+        <div class="cmp-card"><span style="font-family:var(--mono);font-size:11px;color:var(--muted);">PDF A</span><canvas id="cmp-can-a"></canvas></div>
+        <div class="cmp-card"><span id="cmp-name-b" style="font-family:var(--mono);font-size:11px;color:var(--muted);">PDF B</span><canvas id="cmp-can-b"></canvas></div>
+        <div class="cmp-card" id="cmp-diff-card"><span style="font-family:var(--mono);font-size:11px;color:var(--danger);">Diff</span><canvas id="cmp-can-diff"></canvas></div>
+      </div>
+      <div class="cmp-text-wrap" id="cmp-text-wrap"></div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button type="button" class="btn" id="btn-cmp-prev" data-i18n="compare_prev">上一页</button>
+        <span id="cmp-page-lbl" style="font-family:var(--mono);font-size:11.5px;color:var(--muted);">0 / 0</span>
+        <button type="button" class="btn" id="btn-cmp-next" data-i18n="compare_next">下一页</button>
+        <button type="button" class="btn" data-close="modal-compare" style="margin-left:auto;" data-i18n="close">关闭</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Shortcuts Modal (Modular 2-Column Layout) -->
   <div class="modal-bg" id="modal-keys">
     <div class="modal keys-modal">
@@ -1693,6 +2137,8 @@
           <div class="key-row"><span data-i18n="key_page_dup">原地复制页面</span><kbd id="kbd-pdup">Ctrl + D</kbd></div>
           <div class="key-row"><span data-i18n="key_page_rot">旋转当前页 90°</span><kbd id="kbd-prot">Alt + R</kbd></div>
           <div class="key-row"><span data-i18n="key_toggle_pages">展开 / 隐藏页面栏</span><kbd>B</kbd></div>
+          <div class="key-row"><span data-i18n="key_comment">批注（点击页面落点审阅）</span><kbd>N</kbd></div>
+          <div class="key-row"><span data-i18n="key_search">搜索文档文字</span><kbd id="kbd-search">Ctrl + F</kbd></div>
           <div class="key-row"><span data-i18n="key_zoom">缩放 / 适应</span><span><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></span></div>
           <div class="key-row"><span data-i18n="key_nav">上下翻页</span><span><kbd>←</kbd> / <kbd>→</kbd></span></div>
         </div>
@@ -1725,6 +2171,8 @@
   <script src="./inksheet-store.js"></script>
   <script src="./inksheet-zip.js"></script>
   <script src="./inksheet-ink.js"></script>
+  <script src="./inksheet-comments.js"></script>
+  <script src="./inksheet-tools.js"></script>
   <script src="./inksheet-translate.js"></script>
   <script src="./inksheet-office.js"></script>
   <script src="./inksheet-pdf.js"></script>
@@ -1824,6 +2272,10 @@
           $('btn-pdf-crop').classList.toggle('active', !!sum.active);
           if (sum.active) $('pdf-crop-info').textContent = `P${sum.page} · ${sum.wMm} × ${sum.hMm} mm`;
         },
+        onLayoutRendered: () => {
+          if (typeof renderAllCommentPins === 'function') renderAllCommentPins();
+          if (typeof redactCtrl !== 'undefined' && redactCtrl) redactCtrl.syncOverlays();
+        },
         onStats: (s) => {
           const pageChanged = lastPdfStats && lastPdfStats.activePage !== s.activePage;
           lastPdfStats = s;
@@ -1834,6 +2286,7 @@
           if (mode === 'pdf') {
             renderStatusChip();
             if (pageChanged && typeof renderTransReader === 'function') renderTransReader();
+            if (typeof syncReviewBadge === 'function') syncReviewBadge();
           }
           if (typeof scheduleBrandContrast === 'function') scheduleBrandContrast();
         }
@@ -1853,6 +2306,8 @@
           if (mode === 'image') {
             renderStatusChip();
             if (!isPinchZooming) $('zoom-lbl').textContent = Math.round((info.zoom || 1) * 100) + '%';
+            if (typeof renderAllCommentPins === 'function') renderAllCommentPins();
+            if (typeof syncReviewBadge === 'function') syncReviewBadge();
           }
           scheduleSave();
           if (typeof scheduleBrandContrast === 'function') scheduleBrandContrast();
@@ -2023,6 +2478,10 @@
           document.documentElement.classList.remove('tb-peek');
           document.documentElement.classList.remove('has-trans-reader');
           $('trans-reader').classList.remove('open');
+          document.documentElement.classList.remove('has-review-panel');
+          $('review-panel').classList.remove('open');
+          if (typeof searchCtrl !== 'undefined' && searchCtrl) searchCtrl.close();
+          if (typeof redactCtrl !== 'undefined' && redactCtrl && redactCtrl.active) redactCtrl.setActive(false);
           renderStatusChip();
         } else {
           pill.textContent = mode === 'pdf' ? t('doc_pdf') : t('doc_img');
@@ -2044,6 +2503,10 @@
               if (!isPinchZooming) $('zoom-lbl').textContent = Math.round((info.zoom || 1) * 100) + '%';
             }
           }
+        }
+        if (typeof scheduleBrandContrast === 'function') {
+          scheduleBrandContrast();
+          requestAnimationFrame(scheduleBrandContrast);
         }
       }
 
@@ -2137,7 +2600,7 @@
         const files = Array.from(fileList || []);
         if (!files.length) return;
         const pdfs = files.filter((f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
-        const officeFiles = files.filter((f) => /\.(docx|xlsx|pptx|csv|md|txt)$/i.test(f.name));
+        const officeFiles = files.filter((f) => /\.(docx|xlsx|pptx|html|htm|rtf|csv|md|txt)$/i.test(f.name));
         const imgs = files.filter((f) => f.type.startsWith('image/'));
         if (pdfs.length) {
           await pdfStudio.loadBytes(new Uint8Array(await pdfs[0].arrayBuffer()), pdfs[0].name);
@@ -2145,6 +2608,8 @@
           $('thumb-rail-wrap').classList.add('collapsed');
           $('btn-toggle-thumbs').classList.remove('active');
           setMode('pdf');
+          if (typeof loadOutlineList === 'function') loadOutlineList();
+          if (typeof renderAllCommentPins === 'function') renderAllCommentPins();
           if (pdfs.length > 1) {
             const extras = await Promise.all(pdfs.slice(1).map(async (f) => new Uint8Array(await f.arrayBuffer())));
             await pdfStudio.mergePdfBytes(extras);
@@ -2161,6 +2626,7 @@
             $('thumb-rail-wrap').classList.add('collapsed');
             $('btn-toggle-thumbs').classList.remove('active');
             setMode('pdf');
+            if (typeof loadOutlineList === 'function') loadOutlineList();
             toast(t('t_office_imported', { name: outName }));
           } catch (err) { toast(String(err?.message || err)); }
         } else if (imgs.length === 1) {
@@ -2307,6 +2773,8 @@
         imgEditor.syncInteractiveTool();
         pdfStudio._redrawLiveInk();
         imgEditor.inkCtrl.redraw();
+        if (typeof renderAllCommentPins === 'function') renderAllCommentPins();
+        if (toolName !== 'comment' && typeof closeCommentPopover === 'function') closeCommentPopover();
       }
 
       /* Toolbar Auto-Hide / Pin + Edge Hover & Touch Gesture Reveal */
@@ -2318,7 +2786,9 @@
         colorPop.classList.contains('open') ||
         widthPop.classList.contains('open') ||
         eraserPop.classList.contains('open') ||
-        $('trans-popover').classList.contains('open')
+        $('trans-popover').classList.contains('open') ||
+        $('view-mode-popover').classList.contains('open') ||
+        $('comment-popover').classList.contains('open')
       );
       const syncTbPinUi = () => {
         const auto = isTbAutoHide();
@@ -2328,10 +2798,12 @@
         if (!isTbAutoHide() || mode === 'empty') return;
         clearTimeout(tbHideTimer); tbHideTimer = 0;
         document.documentElement.classList.add('tb-peek');
+        if (typeof scheduleBrandContrast === 'function') scheduleBrandContrast();
       };
       const hideTbPeekNow = () => {
         clearTimeout(tbHideTimer); tbHideTimer = 0;
         document.documentElement.classList.remove('tb-peek');
+        if (typeof scheduleBrandContrast === 'function') scheduleBrandContrast();
       };
       const hideTbPeekSoon = () => {
         if (!isTbAutoHide() || tbInteracting || hasOpenTbPopover()) return;
@@ -2349,6 +2821,7 @@
         if (auto) hideTbPeekNow();
         else { clearTimeout(tbHideTimer); document.documentElement.classList.remove('tb-peek'); }
         syncTbPinUi();
+        if (typeof scheduleBrandContrast === 'function') scheduleBrandContrast();
         if (showToast) toast(t(auto ? 't_tb_autohide_on' : 't_tb_autohide_off'));
       };
       $('btn-tb-pin').onclick = () => setToolbarAutoHide(!isTbAutoHide(), true);
@@ -2431,13 +2904,13 @@
       // Tap outside topbar/toolbar on canvas closes peeked toolbar (keeps close-doc × and header buttons clickable)
       document.addEventListener('pointerdown', (e) => {
         if (isTbAutoHide() && document.documentElement.classList.contains('tb-peek')) {
-          if (!e.target.closest('.topbar, #main-toolbar, #color-popover, #width-popover, #eraser-popover, #trans-popover')) {
+          if (!e.target.closest('.topbar, #main-toolbar, #color-popover, #width-popover, #eraser-popover, #trans-popover, #view-mode-popover, #comment-popover')) {
             hideTbPeekNow();
           }
         }
-      });
+      }, { capture: true });
 
-      /* Popovers (Color, Width Icon Picker, Eraser Icon Picker) */
+      /* Popovers (Color, Width Icon Picker, Eraser Icon Picker, View Mode, Comments) */
       const colorPop = $('color-popover');
       const widthPop = $('width-popover');
       const eraserPop = $('eraser-popover');
@@ -2448,6 +2921,9 @@
         widthPop.classList.remove('open');
         eraserPop.classList.remove('open');
         $('trans-popover').classList.remove('open');
+        $('view-mode-popover').classList.remove('open');
+        if (typeof closeCommentPopover === 'function') closeCommentPopover();
+        else $('comment-popover').classList.remove('open');
         activePopover = null;
         activePopoverAnchor = null;
       };
@@ -2518,12 +2994,13 @@
       });
       $('btn-pop-close').onclick = closeAllPopovers;
       document.addEventListener('pointerdown', (e) => {
+        if (!hasOpenTbPopover()) return;
         if (
-          !e.target.closest('#color-popover, #width-popover, #eraser-popover, #trans-popover, #main-toolbar .swatch-group, #btn-width-picker, #btn-eraser-picker, #btn-translate')
+          !e.target.closest('#color-popover, #width-popover, #eraser-popover, #trans-popover, #view-mode-popover, #comment-popover, .comment-pin, #main-toolbar .swatch-group, #btn-width-picker, #btn-eraser-picker, #btn-translate, #btn-view-mode')
         ) {
           closeAllPopovers();
         }
-      });
+      }, { capture: true });
       $('pop-color-pick').oninput = (e) => syncColorUi(e.target.value);
       $('pop-hex-inp').onchange = (e) => { if (/^#[0-9a-fA-F]{6}$/.test(e.target.value.trim())) syncColorUi(e.target.value.trim()); };
       $('btn-pop-save-color').onclick = () => addCustomColor($('pop-color-pick').value);
@@ -2549,6 +3026,7 @@
         $('kbd-pcut').textContent = `${MOD} + X`;
         $('kbd-pdup').textContent = `${MOD} + D`;
         $('kbd-prot').textContent = isAppleDesktop ? 'Option + R' : 'Alt + R';
+        if ($('kbd-search')) $('kbd-search').textContent = `${MOD} + F`;
         if (isAppleDesktop) $('kbd-del-wrap').innerHTML = '<kbd>Delete</kbd>';
         $('btn-undo').title = K_UNDO;
         $('btn-redo').title = K_REDO;
@@ -2595,67 +3073,138 @@
         return null;
       };
       const sampleBehindEl = (el) => {
+        if (!el) return null;
         const r = el.getBoundingClientRect();
         if (!r.width || !r.height) return null;
-        const cy = Math.min(window.innerHeight - 2, Math.max(2, Math.round(r.top + r.height * 0.5)));
-        const pts = [0.22, 0.52, 0.80].map((f) => Math.min(window.innerWidth - 2, Math.max(2, Math.round(r.left + r.width * f))));
+        const fxs = [0.20, 0.50, 0.80];
+        const fys = [0.35, 0.65];
         let sr = 0, sg = 0, sb = 0, n = 0;
-        for (const cx of pts) {
-          const rgb = sampleAtPoint(cx, cy);
-          if (rgb) { sr += rgb[0]; sg += rgb[1]; sb += rgb[2]; n++; }
+        for (const fy of fys) {
+          const cy = Math.min(window.innerHeight - 2, Math.max(2, Math.round(r.top + r.height * fy)));
+          for (const fx of fxs) {
+            const cx = Math.min(window.innerWidth - 2, Math.max(2, Math.round(r.left + r.width * fx)));
+            const rgb = sampleAtPoint(cx, cy);
+            if (rgb) { sr += rgb[0]; sg += rgb[1]; sb += rgb[2]; n++; }
+          }
         }
         return n ? [sr / n, sg / n, sb / n] : null;
+      };
+      const inkModeFromRgb = (rgb, fallback) => {
+        if (!rgb) return fallback;
+        const lum = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
+        return lum >= 0.48 ? 'dark' : 'light';
       };
       const scheduleBrandContrast = () => {
         if (_contrastRaf) return;
         _contrastRaf = requestAnimationFrame(() => {
           _contrastRaf = 0;
           const isZen = document.documentElement.classList.contains('zen-mode');
-          const target = isZen ? $('zen-exit-btn') : $('btn-brand-zen');
-          const rgb = target ? sampleBehindEl(target) : null;
-          let darkTheme = document.documentElement.getAttribute('data-theme') === 'dark';
-          let inkMode;
-          if (rgb) {
-            const lum = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
-            inkMode = lum >= 0.48 ? 'dark' : 'light';
-          } else {
-            inkMode = darkTheme ? 'light' : 'dark';
+          const darkTheme = document.documentElement.getAttribute('data-theme') === 'dark';
+          const fallbackInk = darkTheme ? 'light' : 'dark';
+          if (isZen) {
+            const rgb = sampleBehindEl($('zen-exit-btn'));
+            document.documentElement.setAttribute('data-brand-ink', inkModeFromRgb(rgb, fallbackInk));
+            return;
           }
-          document.documentElement.setAttribute('data-brand-ink', inkMode);
+          const brandBtn = $('btn-brand-zen');
+          const brandSpan = brandBtn ? brandBtn.querySelector('span') : null;
+          const brandImg = brandBtn ? brandBtn.querySelector('img') : null;
+          const textTarget = (brandSpan && brandSpan.getBoundingClientRect().width > 2) ? brandSpan : brandBtn;
+          const textInk = inkModeFromRgb(sampleBehindEl(textTarget), fallbackInk);
+          const iconInk = inkModeFromRgb(sampleBehindEl(brandImg || brandBtn), textInk);
+          document.documentElement.setAttribute('data-brand-ink', textInk);
+          document.documentElement.setAttribute('data-brand-icon-ink', iconInk);
         });
       };
       const pvEl = $('pdf-viewport');
       const isEl = $('img-stage');
-      if (pvEl) pvEl.addEventListener('scroll', scheduleBrandContrast, { passive: true });
-      if (isEl) isEl.addEventListener('scroll', scheduleBrandContrast, { passive: true });
+      let _contrastMomentumTimer = 0;
+      const scheduleContrastAfterTouch = () => {
+        scheduleBrandContrast();
+        clearTimeout(_contrastMomentumTimer);
+        _contrastMomentumTimer = setTimeout(scheduleBrandContrast, 220);
+      };
+      if (pvEl) {
+        pvEl.addEventListener('scroll', scheduleBrandContrast, { passive: true });
+        pvEl.addEventListener('touchmove', scheduleBrandContrast, { passive: true });
+        pvEl.addEventListener('touchend', scheduleContrastAfterTouch, { passive: true });
+      }
+      if (isEl) {
+        isEl.addEventListener('scroll', scheduleBrandContrast, { passive: true });
+        isEl.addEventListener('touchmove', scheduleBrandContrast, { passive: true });
+        isEl.addEventListener('touchend', scheduleContrastAfterTouch, { passive: true });
+      }
       window.addEventListener('resize', scheduleBrandContrast, { passive: true });
+      window.addEventListener('orientationchange', () => setTimeout(scheduleBrandContrast, 120), { passive: true });
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', scheduleBrandContrast, { passive: true });
+        window.visualViewport.addEventListener('scroll', scheduleBrandContrast, { passive: true });
+      }
 
-      /* True Zen Mode — triggered by clicking Logo or pressing F */
+      /* True Zen Mode — triggered by clicking Logo or pressing F (no browser fullscreen) */
       const toggleFullscreen = (force) => {
         const next = typeof force === 'boolean' ? force : !document.documentElement.classList.contains('zen-mode');
         document.documentElement.classList.toggle('zen-mode', next);
-        if (next) {
-          colorPop.classList.remove('open');
-          if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-            document.documentElement.requestFullscreen().catch(() => {});
-          }
-        } else if (document.fullscreenElement && document.exitFullscreen) {
-          document.exitFullscreen().catch(() => {});
-        }
+        if (next) colorPop.classList.remove('open');
         scheduleBrandContrast();
         return next;
       };
-      $('btn-brand-zen').onclick = () => toggleFullscreen(true);
-      $('zen-exit-btn').onclick = () => toggleFullscreen(false);
-      document.addEventListener('fullscreenchange', () => {
-        if (!document.fullscreenElement && document.documentElement.classList.contains('zen-mode')) {
-          document.documentElement.classList.remove('zen-mode');
-        }
-      });
+      const openKeysModal = () => {
+        closeAllPopovers();
+        try { const sel = window.getSelection && window.getSelection(); if (sel && sel.removeAllRanges) sel.removeAllRanges(); } catch (_) {}
+        $('modal-keys').classList.add('open');
+      };
+      const bindBrandShortcuts = (el, onNormalClick) => {
+        if (!el) return;
+        let lpTimer = 0, lpSX = 0, lpSY = 0, lpPid = null, brandLpFiredAt = 0;
+        const clearLp = () => {
+          if (lpTimer) { clearTimeout(lpTimer); lpTimer = 0; }
+          lpPid = null;
+        };
+        const fireLp = () => {
+          clearLp();
+          brandLpFiredAt = Date.now();
+          openKeysModal();
+        };
+        el.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openKeysModal();
+        });
+        el.addEventListener('mousedown', (e) => {
+          if (e.ctrlKey && e.button === 0) {
+            e.preventDefault();
+            e.stopPropagation();
+            brandLpFiredAt = Date.now();
+            openKeysModal();
+          }
+        });
+        el.addEventListener('pointerdown', (e) => {
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
+          if (lpPid !== null) { clearLp(); return; }
+          lpPid = e.pointerId;
+          lpSX = e.clientX; lpSY = e.clientY;
+          if (lpTimer) clearTimeout(lpTimer);
+          lpTimer = setTimeout(fireLp, 460);
+        });
+        el.addEventListener('pointermove', (e) => {
+          if (lpTimer && e.pointerId === lpPid && Math.hypot(e.clientX - lpSX, e.clientY - lpSY) > 12) clearLp();
+        });
+        el.addEventListener('pointerup', (e) => { if (e.pointerId === lpPid) clearLp(); });
+        el.addEventListener('pointercancel', (e) => { if (e.pointerId === lpPid) clearLp(); });
+        el.onclick = () => {
+          if (brandLpFiredAt && (Date.now() - brandLpFiredAt) < 700) { brandLpFiredAt = 0; return; }
+          brandLpFiredAt = 0;
+          onNormalClick();
+        };
+      };
+      bindBrandShortcuts($('btn-brand-zen'), () => toggleFullscreen(true));
+      bindBrandShortcuts($('zen-exit-btn'), () => toggleFullscreen(false));
 
       /* Language / Dock / Theme */
       const applyLangRefresh = () => {
         InksheetI18n.applyDom(document);
+        if (typeof syncViewModeUi === 'function') syncViewModeUi();
         if (mode === 'pdf' && lastPdfStats) {
           $('doc-pill').textContent = t('doc_pdf');
           pdfStudio.renderThumbs();
@@ -2667,7 +3216,6 @@
       const setLang = (lang) => { InksheetI18n.setLang(lang); applyLangRefresh(); };
       $('btn-lang').onclick = () => setLang(InksheetI18n.getLang() === 'zh' ? 'en' : 'zh');
       $('btn-dock').onclick = () => setDock(document.documentElement.getAttribute('data-dock') === 'left' ? 'top' : 'left');
-      $('btn-keys').onclick = () => $('modal-keys').classList.add('open');
       $('btn-theme').onclick = () => {
         const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
         document.documentElement.setAttribute('data-theme', next);
@@ -2696,16 +3244,17 @@
         await handleFiles(fs);
       };
       $('btn-export-main').onclick = async () => {
+        const incCm = $('chk-export-comments') ? $('chk-export-comments').checked : true;
         if (mode === 'pdf') {
           if (!pdfStudio.pages.length) { toast(t('t_need_pdf')); return; }
-          const blob = await pdfStudio.exportAnnotatedPdf();
+          const blob = await pdfStudio.exportAnnotatedPdf({ includeComments: incCm });
           dlBlob(blob, pdfStudio.fileName.replace(/\.pdf$/i, '') + '-inked.pdf');
           toast(t('t_exported_pdf', { size: fmtB(blob.size) }));
         } else if (mode === 'image') {
           if (!imgEditor.baseCanvas.width) { toast(t('t_need_img')); return; }
           const fmt = $('img-exp-fmt').value;
           const q = Number($('img-exp-q').value || 0.88);
-          const blob = await imgEditor.exportBlob(fmt, q);
+          const blob = await imgEditor.exportBlob(fmt, q, { includeComments: incCm });
           const ext = (fmt.split('/')[1] || 'webp').toUpperCase();
           dlBlob(blob, imgEditor.fileName.replace(/\.[^.]+$/, '') + `-edited.${ext.toLowerCase()}`);
           toast(t('t_exported_img', { ext, size: fmtB(blob.size) }));
@@ -2890,6 +3439,7 @@
           } else {
             $('zoom-lbl').textContent = Math.round(getZoom() * 100) + '%';
           }
+          scheduleBrandContrast();
         };
 
         const gestCtrl = { start: startGesture, move: moveGesture, end: endGesture };
@@ -2977,6 +3527,7 @@
           } else {
             $('zoom-lbl').textContent = Math.round(getZoom() * 100) + '%';
           }
+          scheduleBrandContrast();
         };
         container.addEventListener('touchend', endPinch, { capture: true, passive: true });
         container.addEventListener('touchcancel', endPinch, { capture: true, passive: true });
@@ -2986,7 +3537,9 @@
         let best = null, bestD = Infinity;
         for (const [slotId, info] of pdfStudio.liveSlots.entries()) {
           const r = info.slot.getBoundingClientRect();
-          const d = my >= r.top && my <= r.bottom ? 0 : Math.min(Math.abs(my - r.top), Math.abs(my - r.bottom));
+          const dx = mx >= r.left && mx <= r.right ? 0 : Math.min(Math.abs(mx - r.left), Math.abs(mx - r.right));
+          const dy = my >= r.top && my <= r.bottom ? 0 : Math.min(Math.abs(my - r.top), Math.abs(my - r.bottom));
+          const d = Math.hypot(dx, dy);
           if (d < bestD) { bestD = d; best = { slotId, r }; }
         }
         if (!best || best.r.width <= 0 || best.r.height <= 0) return null;
@@ -3116,7 +3669,10 @@
           if (kind === 'docx-text') { blob = await InksheetOffice.pdfToDocx(pdfStudio, { mode: 'text' }); name = `${base}.docx`; }
           else if (kind === 'docx-img') { blob = await InksheetOffice.pdfToDocx(pdfStudio, { mode: 'image' }); name = `${base}-layout.docx`; }
           else if (kind === 'pptx') { blob = await InksheetOffice.pdfToPptx(pdfStudio); name = `${base}.pptx`; }
-          else { blob = await InksheetOffice.pdfToXlsx(pdfStudio); name = `${base}.xlsx`; }
+          else if (kind === 'xlsx') { blob = await InksheetOffice.pdfToXlsx(pdfStudio); name = `${base}.xlsx`; }
+          else if (kind === 'md') { blob = await InksheetOffice.pdfToMarkdown(pdfStudio); name = `${base}.md`; }
+          else if (kind === 'html') { blob = await InksheetOffice.pdfToHtml(pdfStudio); name = `${base}.html`; }
+          else { blob = await InksheetOffice.pdfToText(pdfStudio); name = `${base}.txt`; }
           dlBlob(blob, name);
           toast(t('t_office_done', { name }));
         } catch (err) { toast(String(err?.message || err)); }
@@ -3125,6 +3681,442 @@
       $('btn-exp-docx-img').onclick = () => runOfficeExport('docx-img');
       $('btn-exp-pptx').onclick = () => runOfficeExport('pptx');
       $('btn-exp-xlsx').onclick = () => runOfficeExport('xlsx');
+      $('btn-exp-md').onclick = () => runOfficeExport('md');
+      $('btn-exp-html').onclick = () => runOfficeExport('html');
+      $('btn-exp-txt').onclick = () => runOfficeExport('txt');
+
+      /* =====================================================================
+       *  Multi-Page PDF Views (Single / Spread / Grid)
+       * ===================================================================== */
+      try {
+        const sv = localStorage.getItem('inksheet_pdf_view');
+        const sc = localStorage.getItem('inksheet_pdf_cover');
+        const sm = Number(localStorage.getItem('inksheet_pdf_mcols'));
+        if (sv === 'two' || sv === 'multi' || sv === 'single') pdfStudio.viewMode = sv;
+        if (sc === '0') pdfStudio.coverPage = false;
+        if (sm === 2 || sm === 3 || sm === 4) pdfStudio.multiCols = sm;
+        pdfStudio.maxLive = pdfStudio._effectiveMaxLive();
+      } catch (_) {}
+      const syncViewModeUi = () => {
+        const vm = pdfStudio.viewMode;
+        const lblKey = vm === 'two' ? 'view_two' : (vm === 'multi' ? 'view_multi' : 'view_single');
+        $('btn-view-mode').textContent = t(lblKey);
+        $('btn-view-mode').classList.toggle('active', vm !== 'single');
+        document.querySelectorAll('#view-mode-seg [data-vmode]').forEach((b) => b.classList.toggle('active', b.dataset.vmode === vm));
+        $('row-cover-solo').style.display = vm === 'two' ? 'flex' : 'none';
+        $('chk-cover-page').checked = !!pdfStudio.coverPage;
+        $('row-multi-cols').style.display = vm === 'multi' ? 'flex' : 'none';
+        document.querySelectorAll('#multi-cols-seg [data-mcols]').forEach((b) => b.classList.toggle('active', Number(b.dataset.mcols) === pdfStudio.multiCols));
+      };
+      const saveViewPrefs = () => {
+        try {
+          localStorage.setItem('inksheet_pdf_view', pdfStudio.viewMode);
+          localStorage.setItem('inksheet_pdf_cover', pdfStudio.coverPage ? '1' : '0');
+          localStorage.setItem('inksheet_pdf_mcols', String(pdfStudio.multiCols));
+        } catch (_) {}
+      };
+      $('btn-view-mode').onclick = (e) => {
+        e.stopPropagation();
+        const pop = $('view-mode-popover');
+        const wasOpen = pop.classList.contains('open');
+        closeAllPopovers();
+        if (wasOpen) return;
+        syncViewModeUi();
+        pop.classList.add('open');
+        positionPopoverAtAnchor(pop, e.currentTarget);
+      };
+      document.querySelectorAll('#view-mode-seg [data-vmode]').forEach((b) => {
+        b.onclick = () => {
+          pdfStudio.setViewMode(b.dataset.vmode, { autoFit: true });
+          saveViewPrefs(); syncViewModeUi();
+        };
+      });
+      $('chk-cover-page').onchange = (e) => {
+        pdfStudio.setViewMode('two', { coverPage: e.target.checked, autoFit: false });
+        saveViewPrefs(); syncViewModeUi();
+      };
+      document.querySelectorAll('#multi-cols-seg [data-mcols]').forEach((b) => {
+        b.onclick = () => {
+          pdfStudio.setViewMode('multi', { multiCols: Number(b.dataset.mcols), autoFit: true });
+          saveViewPrefs(); syncViewModeUi();
+        };
+      });
+      syncViewModeUi();
+
+      /* =====================================================================
+       *  Review & Comment Annotations (PDF & Image)
+       * ===================================================================== */
+      let activeCommentCtx = null; // { targetType:'pdf'|'image', pageId, pageIdx, comment, isNew }
+      let reviewFilter = 'all';
+      let showReviewPins = true;
+      try { $('cpop-author').value = localStorage.getItem('inksheet_reviewer') || ''; } catch (_) {}
+
+      const getAllCommentGroups = () => {
+        if (mode === 'image') {
+          return [{ label: t('cm_img_lbl'), targetType: 'image', pageIdx: 0, pageId: 'image', comments: imgEditor.comments || [] }];
+        }
+        return pdfStudio.pages.map((p, idx) => ({
+          label: t('cm_page_lbl', { n: idx + 1 }), targetType: 'pdf', pageIdx: idx, pageId: p.id, comments: p.comments || []
+        }));
+      };
+      const syncReviewBadge = () => {
+        const groups = getAllCommentGroups();
+        let total = 0, openCount = 0;
+        groups.forEach((g) => g.comments.forEach((c) => { total++; if (!c.resolved) openCount++; }));
+        const badge = $('review-count-badge');
+        badge.textContent = String(openCount || '');
+        badge.classList.toggle('show', openCount > 0);
+        $('review-stat-pill').textContent = `${openCount} / ${total}`;
+      };
+      const renderReviewPanel = () => {
+        syncReviewBadge();
+        const body = $('review-list');
+        const q = ($('review-search').value || '').trim().toLowerCase();
+        const groups = getAllCommentGroups();
+        const cards = [];
+        groups.forEach((g) => {
+          g.comments.forEach((c, idx) => {
+            if (reviewFilter === 'open' && c.resolved) return;
+            if (reviewFilter === 'resolved' && !c.resolved) return;
+            if (q && !`${c.text || ''} ${c.author || ''}`.toLowerCase().includes(q)) return;
+            cards.push({ g, c, idx });
+          });
+        });
+        body.innerHTML = '';
+        if (!cards.length) {
+          body.innerHTML = `<div class="trans-reader-empty">${t('cm_empty_hint')}</div>`;
+          return;
+        }
+        cards.forEach(({ g, c, idx }) => {
+          const meta = InksheetComments.getTagMeta(c.tag);
+          const card = document.createElement('div');
+          card.className = 'review-card' + (c.resolved ? ' is-resolved' : '');
+          const top = document.createElement('div');
+          top.className = 'review-card-top';
+          const badge = document.createElement('span');
+          badge.className = 'review-card-badge';
+          badge.innerHTML = `<span class="review-card-dot" style="background:${c.resolved ? '#64748B' : (c.color || meta.color)}"></span><span>${g.label} · #${idx + 1} · ${InksheetComments.tagLabel(c.tag, t)}</span>`;
+          const acts = document.createElement('span');
+          acts.className = 'review-card-acts';
+          const resBtn = document.createElement('button');
+          resBtn.type = 'button';
+          resBtn.textContent = c.resolved ? '↺' : '✓';
+          resBtn.title = t(c.resolved ? 'cm_reopen' : 'cm_resolve');
+          resBtn.onclick = (e) => {
+            e.stopPropagation();
+            c.resolved = !c.resolved; c.updatedAt = Date.now();
+            renderAllCommentPins(); renderReviewPanel(); scheduleSave();
+          };
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button'; delBtn.textContent = '×';
+          delBtn.onclick = (e) => {
+            e.stopPropagation();
+            const list = g.targetType === 'image' ? imgEditor.comments : (pdfStudio.pages[g.pageIdx]?.comments || []);
+            const pos = list.findIndex((x) => x.id === c.id);
+            if (pos >= 0) list.splice(pos, 1);
+            if (activeCommentCtx && activeCommentCtx.comment.id === c.id) { activeCommentCtx = null; $('comment-popover').classList.remove('open'); }
+            renderAllCommentPins(); renderReviewPanel(); scheduleSave(); toast(t('t_cm_deleted'));
+          };
+          acts.appendChild(resBtn); acts.appendChild(delBtn);
+          top.appendChild(badge); top.appendChild(acts);
+          const bodyEl = document.createElement('div');
+          bodyEl.className = 'review-card-body';
+          bodyEl.textContent = c.text || '—';
+          card.appendChild(top); card.appendChild(bodyEl);
+          if (c.author || (c.replies && c.replies.length)) {
+            const sub = document.createElement('div');
+            sub.style.cssText = 'font-size:10.5px;color:var(--muted);font-family:var(--mono);';
+            sub.textContent = [c.author, c.replies?.length ? `💬 ${c.replies.length}` : ''].filter(Boolean).join(' · ');
+            card.appendChild(sub);
+          }
+          card.onclick = () => {
+            if (g.targetType === 'pdf') pdfStudio.jumpToPage(g.pageIdx + 1);
+            const container = g.targetType === 'image' ? $('img-wrap') : pdfStudio.liveSlots.get(g.pageId)?.slot;
+            if (container) {
+              setTimeout(() => {
+                InksheetComments.pulsePin(container, c.id);
+                const pinEl = container.querySelector(`.comment-pin[data-cid="${c.id}"]`);
+                openCommentPopover(g.targetType, g.pageId, g.pageIdx, c, pinEl || container, false);
+              }, 120);
+            }
+          };
+          body.appendChild(card);
+        });
+      };
+      const renderCpopReplies = (c) => {
+        const box = $('cpop-replies'); box.innerHTML = '';
+        (c.replies || []).forEach((rep) => {
+          const item = document.createElement('div');
+          item.className = 'cm-reply-item';
+          const meta = document.createElement('div');
+          meta.className = 'cm-reply-meta';
+          meta.textContent = `${rep.author || 'Reviewer'} · ${InksheetComments.formatTime(rep.createdAt)}`;
+          const txt = document.createElement('div');
+          txt.textContent = rep.text;
+          item.appendChild(meta); item.appendChild(txt); box.appendChild(item);
+        });
+      };
+      const openCommentPopover = (targetType, pageId, pageIdx, comment, anchorEl, isNew = false) => {
+        colorPop.classList.remove('open');
+        widthPop.classList.remove('open');
+        eraserPop.classList.remove('open');
+        $('trans-popover').classList.remove('open');
+        $('view-mode-popover').classList.remove('open');
+        activeCommentCtx = { targetType, pageId, pageIdx, comment, isNew };
+        const list = targetType === 'image' ? imgEditor.comments : (pdfStudio.pages[pageIdx]?.comments || []);
+        const idx = list.findIndex((x) => x.id === comment.id);
+        $('cpop-title').textContent = `${targetType === 'image' ? t('cm_img_lbl') : t('cm_page_lbl', { n: pageIdx + 1 })} · #${idx + 1}`;
+        document.querySelectorAll('#cpop-tags [data-ctag]').forEach((b) => b.classList.toggle('active', b.dataset.ctag === comment.tag));
+        $('cpop-text').value = comment.text || '';
+        if (comment.author) $('cpop-author').value = comment.author;
+        $('cpop-reply-inp').value = '';
+        $('btn-cpop-resolve').textContent = t(comment.resolved ? 'cm_reopen' : 'cm_resolve');
+        renderCpopReplies(comment);
+        const pop = $('comment-popover');
+        pop.classList.add('open');
+        positionPopoverAtAnchor(pop, anchorEl);
+        renderAllCommentPins();
+        setTimeout(() => $('cpop-text').focus(), 20);
+      };
+      function closeCommentPopover(discardEmpty = true) {
+        const pop = $('comment-popover');
+        if (!pop.classList.contains('open')) { activeCommentCtx = null; return; }
+        if (activeCommentCtx) {
+          const { targetType, pageIdx, comment, isNew } = activeCommentCtx;
+          const nextText = $('cpop-text').value.trim();
+          const nextAuthor = $('cpop-author').value.trim();
+          if (nextAuthor) try { localStorage.setItem('inksheet_reviewer', nextAuthor); } catch (_) {}
+          if (nextText) {
+            comment.text = nextText;
+            comment.author = nextAuthor;
+            comment.updatedAt = Date.now();
+            scheduleSave();
+          } else if (discardEmpty && isNew && !comment.text && (!comment.replies || !comment.replies.length)) {
+            const list = targetType === 'image' ? imgEditor.comments : (pdfStudio.pages[pageIdx]?.comments || []);
+            const pos = list.findIndex((x) => x.id === comment.id);
+            if (pos >= 0) list.splice(pos, 1);
+          }
+        }
+        activeCommentCtx = null;
+        pop.classList.remove('open');
+        renderAllCommentPins();
+        renderReviewPanel();
+      }
+      function renderAllCommentPins() {
+        if (!window.InksheetComments) return;
+        const placeMode = toolState.tool === 'comment';
+        const interactivePins = (toolState.tool === 'pan' || toolState.tool === 'select' || toolState.tool === 'comment');
+        const activeId = activeCommentCtx ? activeCommentCtx.comment.id : null;
+        if (mode === 'pdf') {
+          pdfStudio.pages.forEach((p, idx) => {
+            const info = pdfStudio.liveSlots.get(p.id);
+            if (!info) return;
+            InksheetComments.renderPinLayer(info.slot, p.comments || [], {
+              hidden: !showReviewPins, placeMode, interactivePins, activeId, t,
+              onPlace: (nx, ny) => {
+                if (!Array.isArray(p.comments)) p.comments = [];
+                const author = $('cpop-author').value.trim();
+                const cm = InksheetComments.createComment(nx, ny, { tag: 'note', author });
+                p.comments.push(cm);
+                renderAllCommentPins();
+                const pinEl = info.slot.querySelector(`.comment-pin[data-cid="${cm.id}"]`);
+                openCommentPopover('pdf', p.id, idx, cm, pinEl || info.slot, true);
+              },
+              onSelect: (cm, pinEl) => openCommentPopover('pdf', p.id, idx, cm, pinEl, false),
+              onMove: (cm, nx, ny) => { cm.x = nx; cm.y = ny; cm.updatedAt = Date.now(); scheduleSave(); renderAllCommentPins(); }
+            });
+          });
+        } else if (mode === 'image') {
+          InksheetComments.renderPinLayer($('img-wrap'), imgEditor.comments || [], {
+            hidden: !showReviewPins, placeMode, interactivePins, activeId, t,
+            onPlace: (nx, ny) => {
+              const author = $('cpop-author').value.trim();
+              const cm = InksheetComments.createComment(nx, ny, { tag: 'note', author });
+              imgEditor.comments.push(cm);
+              renderAllCommentPins();
+              const pinEl = $('img-wrap').querySelector(`.comment-pin[data-cid="${cm.id}"]`);
+              openCommentPopover('image', 'image', 0, cm, pinEl || $('img-wrap'), true);
+            },
+            onSelect: (cm, pinEl) => openCommentPopover('image', 'image', 0, cm, pinEl, false),
+            onMove: (cm, nx, ny) => { cm.x = nx; cm.y = ny; cm.updatedAt = Date.now(); scheduleSave(); renderAllCommentPins(); }
+          });
+        }
+        syncReviewBadge();
+      }
+      document.querySelectorAll('#cpop-tags [data-ctag]').forEach((b) => {
+        b.onclick = () => {
+          if (!activeCommentCtx) return;
+          const tag = b.dataset.ctag;
+          activeCommentCtx.comment.tag = tag;
+          activeCommentCtx.comment.color = InksheetComments.getTagMeta(tag).color;
+          document.querySelectorAll('#cpop-tags [data-ctag]').forEach((x) => x.classList.toggle('active', x.dataset.ctag === tag));
+          renderAllCommentPins(); scheduleSave();
+        };
+      });
+      $('btn-cpop-close').onclick = () => closeCommentPopover(true);
+      $('btn-cpop-save').onclick = () => { closeCommentPopover(false); toast(t('t_cm_saved')); };
+      $('cpop-text').addEventListener('keydown', (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); closeCommentPopover(false); toast(t('t_cm_saved')); }
+      });
+      $('btn-cpop-reply').onclick = () => {
+        if (!activeCommentCtx) return;
+        const txt = $('cpop-reply-inp').value.trim();
+        if (!txt) return;
+        const author = $('cpop-author').value.trim();
+        if (!Array.isArray(activeCommentCtx.comment.replies)) activeCommentCtx.comment.replies = [];
+        activeCommentCtx.comment.replies.push({ author, text: txt, createdAt: Date.now() });
+        activeCommentCtx.comment.updatedAt = Date.now();
+        $('cpop-reply-inp').value = '';
+        renderCpopReplies(activeCommentCtx.comment); renderReviewPanel(); scheduleSave();
+      };
+      $('cpop-reply-inp').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('btn-cpop-reply').click(); } });
+      $('btn-cpop-resolve').onclick = () => {
+        if (!activeCommentCtx) return;
+        activeCommentCtx.comment.resolved = !activeCommentCtx.comment.resolved;
+        activeCommentCtx.comment.updatedAt = Date.now();
+        $('btn-cpop-resolve').textContent = t(activeCommentCtx.comment.resolved ? 'cm_reopen' : 'cm_resolve');
+        renderAllCommentPins(); renderReviewPanel(); scheduleSave();
+      };
+      $('btn-cpop-del').onclick = () => {
+        if (!activeCommentCtx) return;
+        const { targetType, pageIdx, comment } = activeCommentCtx;
+        const list = targetType === 'image' ? imgEditor.comments : (pdfStudio.pages[pageIdx]?.comments || []);
+        const pos = list.findIndex((x) => x.id === comment.id);
+        if (pos >= 0) list.splice(pos, 1);
+        activeCommentCtx = null;
+        $('comment-popover').classList.remove('open');
+        renderAllCommentPins(); renderReviewPanel(); scheduleSave(); toast(t('t_cm_deleted'));
+      };
+      const setReviewPanelOpen = (open) => {
+        const show = !!open && mode !== 'empty';
+        if (show) {
+          document.documentElement.classList.remove('has-trans-reader');
+          $('trans-reader').classList.remove('open');
+        }
+        $('review-panel').classList.toggle('open', show);
+        document.documentElement.classList.toggle('has-review-panel', show);
+        $('btn-review-panel').classList.toggle('active', show);
+        if (show) renderReviewPanel();
+      };
+      $('btn-review-panel').onclick = () => setReviewPanelOpen(!$('review-panel').classList.contains('open'));
+      $('btn-cm-close').onclick = () => setReviewPanelOpen(false);
+      document.querySelectorAll('#review-filter-seg [data-cfilter]').forEach((b) => {
+        b.onclick = () => {
+          reviewFilter = b.dataset.cfilter;
+          document.querySelectorAll('#review-filter-seg [data-cfilter]').forEach((x) => x.classList.toggle('active', x.dataset.cfilter === reviewFilter));
+          renderReviewPanel();
+        };
+      });
+      $('review-search').oninput = renderReviewPanel;
+      $('chk-show-pins').onchange = (e) => { showReviewPins = !!e.target.checked; renderAllCommentPins(); };
+      $('btn-cm-export-md').onclick = () => {
+        const groups = getAllCommentGroups();
+        const hasAny = groups.some((g) => g.comments.length > 0);
+        if (!hasAny) { toast(t('t_cm_empty')); return; }
+        const name = mode === 'image' ? imgEditor.fileName : pdfStudio.fileName;
+        const md = InksheetComments.formatMarkdownReport(name, groups, t);
+        const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+        dlBlob(blob, (name || 'document').replace(/\.[^.]+$/, '') + '-review.md');
+        toast(t('t_cm_exported_md'));
+      };
+
+      /* =====================================================================
+       *  LumosPDF-Inspired Tools: Redact, Organize, Compare, Search, Outline
+       * ===================================================================== */
+      const redactCtrl = new InksheetTools.RedactionController(pdfStudio, {
+        onChange: (st) => {
+          $('pdf-redact-bar').classList.toggle('open', !!st.active);
+          $('btn-pdf-redact').classList.toggle('active', !!st.active);
+          $('pdf-redact-info').textContent = t('redact_bar_hint', { n: st.count });
+          $('btn-redact-black').classList.toggle('active', st.fillColor !== '#FFFFFF');
+          $('btn-redact-white').classList.toggle('active', st.fillColor === '#FFFFFF');
+          pdfStudio.syncInteractiveTool();
+        }
+      });
+      $('btn-pdf-redact').onclick = () => {
+        if (!pdfStudio.pages.length) return;
+        const next = !redactCtrl.active;
+        if (next) setTool('redact');
+        else if (toolState.tool === 'redact') setTool('pan');
+        redactCtrl.setActive(next);
+      };
+      $('btn-redact-black').onclick = () => redactCtrl.setFillColor('#000000');
+      $('btn-redact-white').onclick = () => redactCtrl.setFillColor('#FFFFFF');
+      $('btn-redact-clear').onclick = () => redactCtrl.clear();
+      $('btn-redact-cancel').onclick = () => { redactCtrl.setActive(false); if (toolState.tool === 'redact') setTool('pan'); };
+      $('btn-redact-apply').onclick = async () => {
+        const n = await redactCtrl.apply();
+        if (toolState.tool === 'redact') setTool('pan');
+        toast(n ? t('t_redacted', { n }) : t('t_redact_empty'));
+      };
+
+      const orgCtrl = InksheetTools.createOrganizerController(pdfStudio, { t });
+      $('btn-open-organizer').onclick = () => { if (pdfStudio.pages.length) orgCtrl.open(); };
+      document.querySelectorAll('[data-orgf]').forEach((b) => { b.onclick = () => orgCtrl.filter(b.dataset.orgf); });
+      $('btn-org-rot').onclick = () => orgCtrl.rotateSelected();
+      $('btn-org-extract').onclick = async () => {
+        const blob = await orgCtrl.extractSelected();
+        if (blob) { dlBlob(blob, 'extracted-pages.pdf'); toast(t('t_zip_done')); }
+      };
+      $('btn-org-del').onclick = () => orgCtrl.deleteSelected();
+
+      const cmpCtrl = InksheetTools.createCompareController(pdfStudio, { t });
+      $('btn-pdf-compare').onclick = () => { if (pdfStudio.pages.length) cmpCtrl.open(); };
+      $('btn-cmp-pick').onclick = () => $('inp-compare-pdf').click();
+      $('inp-compare-pdf').onchange = async (e) => {
+        const f = e.target.files?.[0]; e.target.value = '';
+        if (f) await cmpCtrl.loadFileB(f);
+      };
+      document.querySelectorAll('#cmp-mode-seg [data-cmode]').forEach((b) => {
+        b.onclick = () => {
+          document.querySelectorAll('#cmp-mode-seg [data-cmode]').forEach((x) => x.classList.toggle('active', x === b));
+          cmpCtrl.setMode(b.dataset.cmode);
+        };
+      });
+      $('chk-cmp-diff').onchange = (e) => cmpCtrl.setDiffOverlay(e.target.checked);
+      $('btn-cmp-prev').onclick = () => cmpCtrl.step(-1);
+      $('btn-cmp-next').onclick = () => cmpCtrl.step(1);
+
+      const searchCtrl = InksheetTools.createSearchController(pdfStudio, { t });
+      $('btn-open-search').onclick = () => { if (mode === 'pdf') searchCtrl.open(); };
+      $('pdf-search-inp').oninput = () => searchCtrl.onInput();
+      $('pdf-search-inp').onkeydown = (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); searchCtrl.step(e.shiftKey ? -1 : 1); }
+        else if (e.key === 'Escape') searchCtrl.close();
+      };
+      $('btn-search-prev').onclick = () => searchCtrl.step(-1);
+      $('btn-search-next').onclick = () => searchCtrl.step(1);
+      $('btn-search-close').onclick = () => searchCtrl.close();
+
+      /* Sidebar Tabs (Pages | Outline) */
+      async function loadOutlineList() {
+        const box = $('outline-list');
+        if (!box) return;
+        box.innerHTML = '';
+        const items = await pdfStudio.getOutline();
+        if (!items.length) {
+          box.innerHTML = `<div class="outline-empty">${t('outline_empty')}</div>`;
+          return;
+        }
+        items.forEach((it) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'outline-item';
+          b.style.paddingLeft = `${8 + it.level * 12}px`;
+          b.textContent = it.title;
+          b.onclick = () => { if (it.pageIdx >= 0) pdfStudio.jumpToPage(it.pageIdx + 1); };
+          box.appendChild(b);
+        });
+      }
+      document.querySelectorAll('#rail-tab-seg [data-rtab]').forEach((b) => {
+        b.onclick = () => {
+          const tab = b.dataset.rtab;
+          document.querySelectorAll('#rail-tab-seg [data-rtab]').forEach((x) => x.classList.toggle('active', x === b));
+          $('thumb-rail').style.display = tab === 'pages' ? 'flex' : 'none';
+          $('outline-list').classList.toggle('open', tab === 'outline');
+          if (tab === 'outline') loadOutlineList();
+        };
+      });
 
       /* Immersive Translation v2 (PDF & Image + Side-by-Side Reader) */
       let transScope = 'current';
@@ -3145,6 +4137,11 @@
       };
       const setTransReaderOpen = (open) => {
         const show = !!open && mode !== 'empty';
+        if (show) {
+          document.documentElement.classList.remove('has-review-panel');
+          $('review-panel').classList.remove('open');
+          $('btn-review-panel').classList.remove('active');
+        }
         $('trans-reader').classList.toggle('open', show);
         document.documentElement.classList.toggle('has-trans-reader', show);
       };
@@ -3375,6 +4372,12 @@
         dlBlob(z, 'pdf-pages.zip');
         toast(t('t_zip_done'));
       };
+      $('btn-do-split-n').onclick = async () => {
+        if (!pdfStudio.pages.length) return;
+        const r = await pdfStudio.splitEveryNToZip($('split-every-n').value);
+        dlBlob(r.blob, `pdf-split-${r.parts}-parts.zip`);
+        toast(t('t_zip_done'));
+      };
       $('btn-pdf-compress').onclick = () => $('modal-compress').classList.add('open');
       $('btn-do-compress').onclick = async () => {
         const preset = $('comp-preset').value;
@@ -3533,8 +4536,20 @@
 
       /* Modal Close & Platform-Adaptive Keyboard Shortcuts */
       document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => $(b.dataset.close).classList.remove('open'); });
-      const PDF_KEY_TOOLS = { v: 'pan', s: 'select', p: 'pen', h: 'highlighter', l: 'line', a: 'arrow', r: 'rect', o: 'ellipse', t: 'text', e: 'eraser-partial', x: 'eraser-stroke' };
-      const IMG_KEY_TOOLS = { v: 'pan', s: 'select', p: 'pen', m: 'mosaic', l: 'line', a: 'arrow', r: 'rect', o: 'ellipse', t: 'text', e: 'eraser-partial', x: 'eraser-stroke' };
+      document.querySelectorAll('.modal-bg').forEach((bg) => {
+        let downOnBg = false;
+        bg.addEventListener('pointerdown', (e) => {
+          downOnBg = (e.target === bg);
+        });
+        bg.addEventListener('click', (e) => {
+          if (downOnBg && e.target === bg) {
+            bg.classList.remove('open');
+          }
+          downOnBg = false;
+        });
+      });
+      const PDF_KEY_TOOLS = { v: 'pan', s: 'select', p: 'pen', h: 'highlighter', l: 'line', a: 'arrow', r: 'rect', o: 'ellipse', t: 'text', n: 'comment', e: 'eraser-partial', x: 'eraser-stroke' };
+      const IMG_KEY_TOOLS = { v: 'pan', s: 'select', p: 'pen', m: 'mosaic', l: 'line', a: 'arrow', r: 'rect', o: 'ellipse', t: 'text', n: 'comment', e: 'eraser-partial', x: 'eraser-stroke' };
 
       document.addEventListener('keyup', (e) => {
         if (e.code === 'Space' && spacePanActive) {
@@ -3561,12 +4576,16 @@
         }
         if (e.key === 'Escape') {
           closeAllPopovers();
+          if (searchCtrl.isOpen()) { searchCtrl.close(); return; }
           const openModals = document.querySelectorAll('.modal-bg.open');
           if (openModals.length) openModals.forEach((m) => m.classList.remove('open'));
+          else if (redactCtrl.active) { redactCtrl.setActive(false); if (toolState.tool === 'redact') setTool('pan'); return; }
+          else if (pdfStudio.cropActive) { pdfStudio.setCropMode(false); return; }
           else if (document.documentElement.classList.contains('zen-mode')) toggleFullscreen(false);
           return;
         }
         if (k === 'f' && !mod && !e.altKey) { toggleFullscreen(); return; }
+        if (mod && k === 'f' && mode === 'pdf') { e.preventDefault(); searchCtrl.open(); return; }
         if (e.key === '\\' && !mod && !e.altKey && mode !== 'empty') { setToolbarAutoHide(!isTbAutoHide(), true); return; }
         if (e.key === '?') { $('modal-keys').classList.toggle('open'); return; }
         if (mod && k === 'o') { e.preventDefault(); triggerOpen(); return; }
@@ -3654,8 +4673,18 @@
           else if (k === '+' || k === '=') { pdfStudio.setZoom(pdfStudio.zoom + 0.15); scheduleSave(); }
           else if (k === '-') { pdfStudio.setZoom(pdfStudio.zoom - 0.15); scheduleSave(); }
           else if (k === '0') { pdfStudio.fitWidth(); scheduleSave(); }
-          else if (e.key === 'PageDown' || e.key === 'ArrowRight') pdfStudio.jumpToPage(pdfStudio.activePageIdx + 2);
-          else if (e.key === 'PageUp' || e.key === 'ArrowLeft') pdfStudio.jumpToPage(pdfStudio.activePageIdx);
+          else if (e.key === 'PageDown' || e.key === 'ArrowRight') {
+            const step = (pdfStudio.viewMode === 'two' && pdfStudio.pages.length > 1)
+              ? ((pdfStudio.coverPage && pdfStudio.pages.length > 2 && pdfStudio.activePageIdx === 0) ? 1 : 2)
+              : 1;
+            pdfStudio.jumpToPage(pdfStudio.activePageIdx + 1 + step);
+          }
+          else if (e.key === 'PageUp' || e.key === 'ArrowLeft') {
+            const step = (pdfStudio.viewMode === 'two' && pdfStudio.pages.length > 1)
+              ? ((pdfStudio.coverPage && pdfStudio.pages.length > 2 && pdfStudio.activePageIdx <= 1) ? 1 : 2)
+              : 1;
+            pdfStudio.jumpToPage(pdfStudio.activePageIdx + 1 - step);
+          }
         } else if (mode === 'image') {
           if (IMG_KEY_TOOLS[k]) setTool(IMG_KEY_TOOLS[k]);
           else if (k === 'c') $('btn-img-mode-crop').click();
@@ -3688,11 +4717,20 @@
             if (ok) {
               if (window.innerWidth <= 680) pdfStudio.fitWidth();
               setMode('pdf');
+              if (typeof loadOutlineList === 'function') loadOutlineList();
+              if (typeof renderAllCommentPins === 'function') renderAllCommentPins();
+              if (typeof syncReviewBadge === 'function') syncReviewBadge();
               toast(t('t_restored'));
             }
           } else if (saved.mode === 'image') {
             const ok = await imgEditor.restoreSessionState(saved);
-            if (ok) { setMode('image'); syncAdjSliders(); toast(t('t_restored')); }
+            if (ok) {
+              setMode('image');
+              syncAdjSliders();
+              if (typeof renderAllCommentPins === 'function') renderAllCommentPins();
+              if (typeof syncReviewBadge === 'function') syncReviewBadge();
+              toast(t('t_restored'));
+            }
           }
         } catch (_) {}
         finally { isRestoring = false; }

@@ -1,19 +1,20 @@
 # InkSheet
 
-A local-first, zero-upload, anti-memory-leak **PDF Editor, Vector Ink Studio, Immersive Translator, Office Converter & Image Editor** running in the browser.
+A local-first, zero-upload, anti-memory-leak **PDF Reader, Vector Ink Studio, Review Workbench, Immersive Translator, Office Converter & Image Editor** running offline in the browser.
 
 - **Live App**: [https://inksheet.pages.dev/](https://inksheet.pages.dev/)
 - **Source Repo**: [https://github.com/psprt/InkSheet](https://github.com/psprt/InkSheet)
 
 ## Highlights
 
-- **Zero-Flash Focal-Anchored Zoom**: Smooth in-place PDF scaling with double-buffered offscreen canvas swaps, proportional `Ctrl/Cmd + wheel` zoom, **two-finger touchscreen pinch-zoom** across all pages simultaneously, and native **macOS Safari trackpad gesture zoom** (`gesturestart`/`gesturechange`/`gestureend`).
-- **Resizable Page Sidebar & Touch Drag Reorder**: Drag the sidebar edge with mouse, trackpad, pen, or touch (`92–340px`, persisted) with proportionally scaled thumbnails, `160ms` touch long-press reorder, and continuous edge auto-scroll.
-- **PDF Free Marquee Crop & One-Click Unify Sizes**: Draw free crop boxes (single page or all pages) with rotation-accurate `CropBox`/`MediaBox` rewriting, and normalize uneven multi-size/rotated PDFs to A4, Letter, B5, 16:9, first page, or majority size purely in vector via `pdf-lib` (with structural Undo/Redo).
-- **Free Object Select, Move & Resize**: Select, drag, and resize drawn vector strokes, shapes, inline CJK text, and placed images freely on both PDF pages and image canvases.
-- **Immersive Translation (PDF & Image)**: Edge Neural side-by-side split translation reader paired with native PDF paragraph extraction + on-demand lazy-loaded OCR (`Tesseract.js@5`) for scanned PDFs and images, supporting **Bilingual / Overlay / Original** modes, bake-to-document, Cloudflare Pages `/api/translate` multi-upstream proxy + browser-direct CORS fallback, and optional custom OpenAI-compatible APIs.
-- **Client-Side PDF ↔ Office Converter**: Export PDF to **Word (`.docx` editable or high-fidelity)**, **PowerPoint (`.pptx`)**, and **Excel (`.xlsx`)**; drop or open `.docx / .xlsx / .pptx / .csv / .md / .txt` to convert directly to editable multi-page PDF.
-- **Frameless Glass Chrome, Vector Ink & Mobile PWA**: Full-bleed transparent floating toolbar & topbar with synced auto-hide/pin centered filename capsule, full top-edge reveal without a pull handle, halo-free auto-inverted top-left brand & translucent MaStudio-style Zen exit, compact 6-color swatch group (symmetric 2×3 in the slim left dock), bounded LRU canvas pool (`≤ 8`), Wacom/Apple Pencil barrel button support, dual vector eraser, IndexedDB WIP auto-persistence, inline topbar rename, scrollable mobile toolbar, bilingual `中文 / EN`, and iOS/Android standalone PWA with PNG home-screen icons.
+- **Single / Two-Page Spread / Multi-Page Grid Views**: Switch seamlessly between Single, Two-Page Spread (with optional solo cover page), and Multi-Page Grid (`2 / 3 / 4` columns) with adaptive LRU canvas pooling (`8 / 12 / 20`), 2D focal-anchored pinch/trackpad zoom, and spread-aware `← / →` navigation.
+- **Review & Comment Annotations (`N`)**: Place draggable numbered review pins (`批注 / 问题 / 建议 / 已确认`) on PDF pages or images with threaded replies, reviewer names, resolved/open filtering, search, non-blocking passthrough while drawing, Markdown report export, and optional embedded pin badges + CJK-safe A4 review summary pages in exported PDFs.
+- **Permanent Redaction (`脱敏`)**: Mark sensitive regions across multiple pages with solid black or whiteout boxes and permanently bake them via `2.2×` rasterization — irreversibly removing underlying PDF text streams on redacted pages while keeping untouched pages pure vector.
+- **Compare Two PDFs (`对比`)**: Compare any two local PDFs page-by-page with side-by-side visual rendering + pixel-level red/emerald diff overlay, or reading-order LCS line text diff.
+- **Full-Canvas Page Organizer, Outline & Search**: Multi-select thumbnail grid with `Shift + Click`, smart filters (Odd, Even, Portrait, Landscape, Invert), drag-to-reorder, batch rotate/extract/delete, split every N pages to ZIP, PDF bookmarks/outline tab, and in-document `Ctrl/Cmd + F` text search.
+- **Zero-Flash Focal Zoom, Crop & Unify Sizes**: Double-buffered offscreen canvas swaps, proportional `Ctrl/Cmd + wheel`, touchscreen two-finger pinch, native macOS trackpad gestures, free marquee crop (`CropBox`/`MediaBox`), and one-click vector page size normalization via `pdf-lib` with structural Undo/Redo.
+- **Immersive Translation & Extended Conversions**: Edge Neural side-by-side translation reader + OCR (`Tesseract.js@5`) fallback; client-side **PDF ↔ Word (`.docx`) / PowerPoint (`.pptx`) / Excel (`.xlsx`) / Markdown (`.md`) / HTML (`.html`) / Plain Text (`.txt`)**, plus importing `.html / .htm / .rtf / .csv / .md / .txt` straight into editable PDFs.
+- **Clean Frameless Glass Chrome & Mobile PWA**: Full-bleed transparent topbar & toolbar (no halo on brand name, crisp background-adaptive color inversion across desktop & mobile), right-click / `460 ms` long-press shortcuts across the entire logo + wordmark area, click-outside-to-close on all modals and popovers, Zen Mode (without browser fullscreen), and IndexedDB WIP auto-persistence.
 
 ## Run Locally
 

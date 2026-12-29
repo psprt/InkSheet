@@ -34,6 +34,7 @@
 
       this.baseCtx = this.baseCanvas.getContext('2d');
       this.annotations = [];
+      this.comments = [];
       this.undoStack = [];
       this.redoStack = [];
       this.fileName = 'image.png';
@@ -165,7 +166,7 @@
 
     syncInteractiveTool() {
       const ts = this.getToolState();
-      const interactive = !this.cropActive && (!ts || ts.tool !== 'pan');
+      const interactive = !this.cropActive && (!ts || (ts.tool !== 'pan' && ts.tool !== 'comment'));
       if (this.inkCtrl && this.inkCtrl.setInteractive) {
         this.inkCtrl.setInteractive(interactive);
       } else {
@@ -227,6 +228,7 @@
       this.inkCanvas.width = 0;
       this.inkCanvas.height = 0;
       this.annotations = [];
+      this.comments = [];
       this.transBlocks = [];
       const oldTrans = this.baseCanvas.parentElement?.querySelector('.trans-layer');
       if (oldTrans) oldTrans.remove();
@@ -259,6 +261,7 @@
         width: this.baseCanvas.width,
         height: this.baseCanvas.height,
         inkCount: this.annotations.length,
+        commentCount: this.comments.length,
         fileName: this.fileName,
         zoom: this.zoom
       };
@@ -317,6 +320,7 @@
       this.baseCtx.fillStyle = '#FFFFFF';
       this.baseCtx.fillRect(0, 0, w, h);
       this.annotations = [];
+      this.comments = [];
       this.resetAdjustments();
       this.setZoom(1);
       this.inkCtrl.redraw();
@@ -334,6 +338,7 @@
         fileName: this.fileName,
         adjust: { ...this.adjust },
         annotations: JSON.parse(JSON.stringify(this.annotations || [])),
+        comments: JSON.parse(JSON.stringify(this.comments || [])),
         baseBlob
       };
     }
@@ -352,6 +357,7 @@
         this.inkCanvas.height = img.naturalHeight;
         this.baseCtx.drawImage(img, 0, 0);
         this.annotations = Array.isArray(saved.annotations) ? saved.annotations : [];
+        this.comments = Array.isArray(saved.comments) ? saved.comments : [];
         this.adjust = saved.adjust ? { ...DEFAULT_ADJUST, ...saved.adjust } : { ...DEFAULT_ADJUST };
         this.baseCanvas.style.filter = this._filterCss();
         this.setZoom(1);
@@ -377,6 +383,7 @@
         this.inkCanvas.height = img.naturalHeight;
         this.baseCtx.drawImage(img, 0, 0);
         this.annotations = [];
+        this.comments = [];
         this.resetAdjustments();
         this.inkCtrl.redraw();
         this.crop = { x: 0.08, y: 0.08, w: 0.84, h: 0.84 };
@@ -459,6 +466,7 @@
       this.baseCtx.drawImage(flat, sx, sy, sw, sh, 0, 0, dw, dh);
       flat.width = 0; flat.height = 0;
       this.annotations = [];
+      this.comments = [];
       this.resetAdjustments();
       this.crop = { x: 0.08, y: 0.08, w: 0.84, h: 0.84 };
       this.inkCtrl.redraw();
@@ -478,6 +486,7 @@
       this.baseCtx.drawImage(flat, 0, 0, this.baseCanvas.width, this.baseCanvas.height);
       flat.width = 0; flat.height = 0;
       this.annotations = [];
+      this.comments = [];
       this.resetAdjustments();
       this.inkCtrl.redraw();
       this._syncCropOverlay();
@@ -505,14 +514,18 @@
       ctx.restore();
       flat.width = 0; flat.height = 0;
       this.annotations = [];
+      this.comments = [];
       this.resetAdjustments();
       this.inkCtrl.redraw();
       this._syncCropOverlay();
       this.onChange(this.getInfo());
     }
 
-    async exportBlob(format = 'image/webp', quality = 0.88) {
+    async exportBlob(format = 'image/webp', quality = 0.88, opts = {}) {
       const flat = this._flattenToCanvas();
+      if (opts && opts.includeComments !== false && global.InksheetComments && this.comments.length) {
+        global.InksheetComments.drawPinsOnCanvas(flat.getContext('2d'), this.comments, flat.width, flat.height);
+      }
       try {
         if (format === 'image/jpeg') {
           const bg = document.createElement('canvas');

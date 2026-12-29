@@ -99,14 +99,19 @@
       this.onMutate = opts.onMutate || (() => {});
       this.onPenContextMenu = opts.onPenContextMenu || null;
       this.onCropChange = opts.onCropChange || (() => {});
+      this.onLayoutRendered = opts.onLayoutRendered || (() => {});
 
       this.pdfjsLib = null;
       this.pdfDoc = null;
       this.sourceBytes = null;
       this.fileName = 'document.pdf';
       this.zoom = 1.15;
+      this.viewMode = 'single'; // 'single' | 'two' | 'multi'
+      this.coverPage = true;
+      this.multiCols = 3;
       this.maxLive = MAX_LIVE_CANVASES;
       this.copiedPage = null;
+      this._textCache = new Map();
 
       // Crop state (normalized [0..1] on active page)
       this.cropActive = false;
@@ -149,6 +154,32 @@
       return this.pdfjsLib;
     }
 
+    _effectiveMaxLive() {
+      if (this.viewMode === 'multi') return 20;
+      if (this.viewMode === 'two') return 12;
+      return MAX_LIVE_CANVASES;
+    }
+
+    setViewMode(nextMode, opts = {}) {
+      const m = (nextMode === 'two' || nextMode === 'multi') ? nextMode : 'single';
+      this.viewMode = m;
+      if (typeof opts.coverPage === 'boolean') this.coverPage = opts.coverPage;
+      if (opts.multiCols === 2 || opts.multiCols === 3 || opts.multiCols === 4) {
+        this.multiCols = opts.multiCols;
+      }
+      this.maxLive = this._effectiveMaxLive();
+      if (this.pages.length) {
+        this.renderLayout();
+        if (opts.autoFit !== false) {
+          this.fitWidth();
+        }
+        const cur = this.pages[this.activePageIdx];
+        const slot = cur && this.viewportEl ? this.viewportEl.querySelector(`[data-page-id="${cur.id}"]`) : null;
+        if (slot) slot.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+      }
+      this._emitStats();
+    }
+
     _clonePagesMeta() {
       return this.pages.map((p) => ({
         id: p.id,
@@ -157,6 +188,7 @@
         heightPt: p.heightPt,
         rotation: p.rotation || 0,
         annotations: JSON.parse(JSON.stringify(p.annotations || [])),
+        comments: JSON.parse(JSON.stringify(p.comments || [])),
         thumbUrl: null
       }));
     }
@@ -209,6 +241,7 @@
         heightPt: p.heightPt,
         rotation: p.rotation || 0,
         annotations: JSON.parse(JSON.stringify(p.annotations || [])),
+        comments: JSON.parse(JSON.stringify(p.comments || [])),
         thumbUrl: null
       }));
       this.activePageIdx = Math.max(0, Math.min(this.pages.length - 1, entry.activePageIdx || 0));
@@ -279,7 +312,7 @@
 
     syncInteractiveTool() {
       const ts = this.getToolState();
-      const interactive = !this.cropActive && (!ts || ts.tool !== 'pan');
+      const interactive = !this.cropActive && (!ts || (ts.tool !== 'pan' && ts.tool !== 'comment' && ts.tool !== 'redact'));
       for (const info of this.liveSlots.values()) {
         if (info.inkCtrl && info.inkCtrl.setInteractive) info.inkCtrl.setInteractive(interactive);
       }
@@ -287,6 +320,10 @@
 
     _totalAnnotations() {
       return this.pages.reduce((s, p) => s + (p.annotations ? p.annotations.length : 0), 0);
+    }
+
+    _totalComments() {
+      return this.pages.reduce((s, p) => s + (p.comments ? p.comments.length : 0), 0);
     }
 
     _activeCanvasCount() {
@@ -304,6 +341,10 @@
         activeCanvases: this._activeCanvasCount(),
         maxCanvases: this.maxLive,
         inkCount: this._totalAnnotations(),
+        commentCount: this._totalComments(),
+        viewMode: this.viewMode,
+        coverPage: this.coverPage,
+        multiCols: this.multiCols,
         zoom: this.zoom,
         fileName: this.fileName
       });
@@ -319,12 +360,13 @@
           raf = 0;
           if (!this.pages.length) return;
           const vpRect = this.viewportEl.getBoundingClientRect();
+          const centerX = vpRect.left + vpRect.width * 0.5;
           const centerY = vpRect.top + vpRect.height * 0.45;
           let bestIdx = this.activePageIdx;
           let bestDist = Infinity;
           this.viewportEl.querySelectorAll('.pdf-page-slot').forEach((el) => {
             const r = el.getBoundingClientRect();
-            const d = Math.abs((r.top + r.bottom) * 0.5 - centerY);
+            const d = Math.hypot((r.left + r.right) * 0.5 - centerX, (r.top + r.bottom) * 0.5 - centerY);
             if (d < bestDist) {
               bestDist = d;
               bestIdx = Number(el.dataset.pageIdx || 0);
@@ -367,10 +409,12 @@
       this.redoStack = [];
       this.sourceBytes = null;
       this.transMap.clear();
+      if (this._textCache) this._textCache.clear();
     }
 
     async loadBytes(u8, fileName = 'document.pdf', preserveAnnotations = false) {
       const oldAnns = preserveAnnotations ? this.pages.map((p) => p.annotations) : null;
+      const oldCms = preserveAnnotations ? this.pages.map((p) => p.comments || []) : null;
       await this.destroyDoc();
       const lib = await this.ensurePdfJs();
       this.sourceBytes = u8 instanceof Uint8Array ? u8.slice() : new Uint8Array(u8);
@@ -390,6 +434,7 @@
           heightPt: vp.height,
           rotation: 0,
           annotations: (oldAnns && oldAnns[i - 1]) ? oldAnns[i - 1] : [],
+          comments: (oldCms && oldCms[i - 1]) ? oldCms[i - 1] : [],
           thumbUrl: null
         });
       }
@@ -419,7 +464,8 @@
           widthPt: p.widthPt,
           heightPt: p.heightPt,
           rotation: p.rotation || 0,
-          annotations: JSON.parse(JSON.stringify(p.annotations || []))
+          annotations: JSON.parse(JSON.stringify(p.annotations || [])),
+          comments: JSON.parse(JSON.stringify(p.comments || []))
         }))
       };
     }
@@ -442,6 +488,7 @@
         heightPt: Number(p.heightPt) || 841.89,
         rotation: Number(p.rotation) || 0,
         annotations: Array.isArray(p.annotations) ? p.annotations : [],
+        comments: Array.isArray(p.comments) ? p.comments : [],
         thumbUrl: null
       }));
       this.activePageIdx = Math.max(0, Math.min(this.pages.length - 1, Number(saved.activePageIdx) || 0));
@@ -482,7 +529,9 @@
         let bestDist = Infinity;
         for (const [pageId, info] of this.liveSlots.entries()) {
           const r = info.slot.getBoundingClientRect();
-          const d = cy >= r.top && cy <= r.bottom ? 0 : Math.min(Math.abs(cy - r.top), Math.abs(cy - r.bottom));
+          const dx = cx >= r.left && cx <= r.right ? 0 : Math.min(Math.abs(cx - r.left), Math.abs(cx - r.right));
+          const dy = cy >= r.top && cy <= r.bottom ? 0 : Math.min(Math.abs(cy - r.top), Math.abs(cy - r.bottom));
+          const d = Math.hypot(dx, dy);
           if (d < bestDist) { bestDist = d; best = { pageId, r }; }
         }
         if (best && best.r.width > 0 && best.r.height > 0) {
@@ -536,13 +585,16 @@
     _rerenderVisibleSlots(gen) {
       if (gen !== this._zoomGen || !this.viewportEl) return;
       const vpRect = this.viewportEl.getBoundingClientRect();
-      const margin = 320;
+      const margin = 360;
       const visibleIds = [];
       for (const p of this.pages) {
         const info = this.liveSlots.get(p.id);
         if (!info) continue;
         const r = info.slot.getBoundingClientRect();
-        if (r.bottom >= vpRect.top - margin && r.top <= vpRect.bottom + margin) {
+        if (
+          r.bottom >= vpRect.top - margin && r.top <= vpRect.bottom + margin &&
+          r.right >= vpRect.left - margin && r.left <= vpRect.right + margin
+        ) {
           visibleIds.push(p.id);
         }
       }
@@ -553,10 +605,29 @@
 
     fitWidth() {
       if (!this.pages.length) return;
-      const avail = Math.max(280, (this.viewportEl.clientWidth || 720) - 48);
+      const cols = this.viewMode === 'multi'
+        ? Math.min(this.multiCols, this.pages.length)
+        : (this.viewMode === 'two' && this.pages.length > 1 ? 2 : 1);
+      const gap = cols > 1 ? (cols - 1) * 14 : 0;
+      const avail = Math.max(240, (this.viewportEl.clientWidth || 720) - 44 - gap);
       const p = this.pages[this.activePageIdx] || this.pages[0];
-      const effW = (p.rotation % 180 === 0) ? p.widthPt : p.heightPt;
-      this.setZoom(Math.min(2.2, avail / effW), { immediate: true });
+      let effW = (p.rotation % 180 === 0) ? p.widthPt : p.heightPt;
+      if (this.viewMode === 'two' && this.pages.length > 1) {
+        const useCover = this.coverPage && this.pages.length > 2;
+        let pairStart = 0;
+        if (useCover) {
+          pairStart = this.activePageIdx === 0 ? 0 : (this.activePageIdx % 2 === 1 ? this.activePageIdx : this.activePageIdx - 1);
+        } else {
+          pairStart = this.activePageIdx - (this.activePageIdx % 2);
+        }
+        const pairCount = (useCover && pairStart === 0) ? 1 : 2;
+        for (let i = pairStart; i < Math.min(this.pages.length, pairStart + pairCount); i++) {
+          const pp = this.pages[i];
+          const w = (pp.rotation % 180 === 0) ? pp.widthPt : pp.heightPt;
+          if (w > effW) effW = w;
+        }
+      }
+      this.setZoom(Math.max(0.25, Math.min(2.2, avail / (effW * cols))), { immediate: true });
     }
 
     jumpToPage(pageNum1Based) {
@@ -585,6 +656,8 @@
       const inner = document.createElement('div');
       inner.className = 'pdf-pages-inner';
       inner.id = 'pdf-pages-inner';
+      inner.dataset.view = this.viewMode;
+      inner.style.setProperty('--pdf-cols', String(this.multiCols));
       this.pagesInnerEl = inner;
       this.viewportEl.appendChild(inner);
 
@@ -595,8 +668,9 @@
             this._renderPageById(pageId);
           }
         }
-      }, { root: this.viewportEl, rootMargin: '420px 0px' });
+      }, { root: this.viewportEl, rootMargin: '420px 360px' });
 
+      const builtSlots = [];
       this.pages.forEach((p, idx) => {
         const effW = (p.rotation % 180 === 0) ? p.widthPt : p.heightPt;
         const effH = (p.rotation % 180 === 0) ? p.heightPt : p.widthPt;
@@ -632,7 +706,7 @@
             this._emitStats();
           }
         }, true);
-        inner.appendChild(slot);
+        builtSlots.push(slot);
 
         const inkCtrl = InksheetInk.attachInkLayer(inkCanvas, {
           getToolState: () => this.getToolState(),
@@ -645,7 +719,6 @@
         });
 
         this.liveSlots.set(p.id, { slot, pdfCanvas, inkCanvas, renderTask: null, inkCtrl, rendered: false, renderedZoom: 0 });
-        this.observer.observe(slot);
         if (global.InksheetTranslate && this.transMap.has(p.id)) {
           global.InksheetTranslate.renderOverlayElement(slot, this.transMap.get(p.id), this.transMode, {
             activeIdx: this.activePageIdx === idx ? this.transActiveIdx : -1,
@@ -655,11 +728,35 @@
         }
       });
 
+      if (this.viewMode === 'two' && builtSlots.length > 1) {
+        const useCover = this.coverPage && builtSlots.length > 2;
+        let i = 0;
+        if (useCover) {
+          const row0 = document.createElement('div');
+          row0.className = 'pdf-spread-row';
+          row0.appendChild(builtSlots[0]);
+          inner.appendChild(row0);
+          i = 1;
+        }
+        while (i < builtSlots.length) {
+          const row = document.createElement('div');
+          row.className = 'pdf-spread-row';
+          row.appendChild(builtSlots[i]);
+          if (builtSlots[i + 1]) row.appendChild(builtSlots[i + 1]);
+          inner.appendChild(row);
+          i += 2;
+        }
+      } else {
+        builtSlots.forEach((s) => inner.appendChild(s));
+      }
+      builtSlots.forEach((s) => this.observer.observe(s));
+
       this.syncInteractiveTool();
       if (this.cropActive) this._mountCropOverlay();
+      this.onLayoutRendered();
 
-      // Eagerly render first 2 visible pages so initial paint is instant
-      for (let i = 0; i < Math.min(2, this.pages.length); i++) {
+      const eagerCount = this.viewMode === 'multi' ? this.multiCols * 2 : (this.viewMode === 'two' ? 4 : 2);
+      for (let i = 0; i < Math.min(eagerCount, this.pages.length); i++) {
         this._renderPageById(this.pages[i].id);
       }
     }
@@ -702,7 +799,9 @@
         return;
       }
 
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const dpr = (this.viewMode === 'multi' && this.zoom < 0.7)
+        ? Math.min(1.5, window.devicePixelRatio || 1)
+        : Math.min(2, window.devicePixelRatio || 1);
       const effW = (p.rotation % 180 === 0) ? p.widthPt : p.heightPt;
       const effH = (p.rotation % 180 === 0) ? p.heightPt : p.widthPt;
       const cssW = Math.round(effW * this.zoom);
@@ -1027,9 +1126,19 @@
     }
 
     rotatePage(idx, deg = 90) {
-      if (!this.pages[idx]) return;
-      this.pages[idx].rotation = (this.pages[idx].rotation + deg + 360) % 360;
-      this.pages[idx].thumbUrl = null;
+      const p = this.pages[idx];
+      if (!p) return;
+      p.rotation = (p.rotation + deg + 360) % 360;
+      const steps = (((deg % 360) + 360) % 360) / 90;
+      if (steps && Array.isArray(p.comments) && p.comments.length) {
+        p.comments.forEach((c) => {
+          let x = Number(c.x) || 0.5, y = Number(c.y) || 0.5;
+          for (let s = 0; s < steps; s++) { const nx = 1 - y, ny = x; x = nx; y = ny; }
+          c.x = Math.max(0.015, Math.min(0.985, x));
+          c.y = Math.max(0.015, Math.min(0.985, y));
+        });
+      }
+      p.thumbUrl = null;
       this.renderLayout(); this.renderThumbs(); this._emitStats();
       this._queueThumbGeneration();
       this.onMutate();
@@ -1044,6 +1153,7 @@
         heightPt: src.heightPt,
         rotation: src.rotation,
         annotations: JSON.parse(JSON.stringify(src.annotations || [])),
+        comments: JSON.parse(JSON.stringify(src.comments || [])),
         thumbUrl: src.thumbUrl
       };
       this.pages.splice(idx + 1, 0, copy);
@@ -1061,6 +1171,7 @@
         heightPt: src.heightPt,
         rotation: src.rotation || 0,
         annotations: JSON.parse(JSON.stringify(src.annotations || [])),
+        comments: JSON.parse(JSON.stringify(src.comments || [])),
         thumbUrl: src.thumbUrl || null
       };
       return true;
@@ -1086,6 +1197,7 @@
         heightPt: src.heightPt,
         rotation: src.rotation || 0,
         annotations: JSON.parse(JSON.stringify(src.annotations || [])),
+        comments: JSON.parse(JSON.stringify(src.comments || [])),
         thumbUrl: src.thumbUrl || null
       };
       this.pages.splice(pos, 0, copy);
@@ -1124,7 +1236,7 @@
     insertBlankPage(afterIdx = null) {
       const ref = this.pages[this.activePageIdx] || { widthPt: 595, heightPt: 842 };
       const pos = afterIdx === null ? this.activePageIdx + 1 : afterIdx;
-      this.pages.splice(pos, 0, { id: InksheetInk.uid(), srcIndex: -1, widthPt: ref.widthPt, heightPt: ref.heightPt, rotation: 0, annotations: [], thumbUrl: null });
+      this.pages.splice(pos, 0, { id: InksheetInk.uid(), srcIndex: -1, widthPt: ref.widthPt, heightPt: ref.heightPt, rotation: 0, annotations: [], comments: [], thumbUrl: null });
       this.renderLayout(); this.renderThumbs(); this._emitStats();
       this._queueThumbGeneration();
       this.onMutate();
@@ -1336,6 +1448,7 @@
       const outDoc = await PDFDocument.create();
       const srcDoc = this.sourceBytes ? await PDFDocument.load(this.sourceBytes, { ignoreEncryption: true }) : null;
       const newAnnsByIdx = [];
+      const newCmsByIdx = [];
 
       for (let i = 0; i < this.pages.length; i++) {
         const p = this.pages[i];
@@ -1362,8 +1475,10 @@
             outPage.setCropBox(nx, ny, nw, nh);
             outPage.setMediaBox(nx, ny, nw, nh);
             newAnnsByIdx.push(this._remapAnnotations(p.annotations, (x) => (x - c.x) / c.w, (y) => (y - c.y) / c.h, 1 / c.w));
+            newCmsByIdx.push(global.InksheetComments ? global.InksheetComments.remapComments(p.comments, (x) => (x - c.x) / c.w, (y) => (y - c.y) / c.h) : []);
           } else {
             newAnnsByIdx.push(JSON.parse(JSON.stringify(p.annotations || [])));
+            newCmsByIdx.push(JSON.parse(JSON.stringify(p.comments || [])));
           }
         } else {
           const effW = (p.rotation % 180 === 0) ? p.widthPt : p.heightPt;
@@ -1371,9 +1486,11 @@
           if (doCrop) {
             outPage = outDoc.addPage([Math.max(12, effW * c.w), Math.max(12, effH * c.h)]);
             newAnnsByIdx.push(this._remapAnnotations(p.annotations, (x) => (x - c.x) / c.w, (y) => (y - c.y) / c.h, 1 / c.w));
+            newCmsByIdx.push(global.InksheetComments ? global.InksheetComments.remapComments(p.comments, (x) => (x - c.x) / c.w, (y) => (y - c.y) / c.h) : []);
           } else {
             outPage = outDoc.addPage([effW, effH]);
             newAnnsByIdx.push(JSON.parse(JSON.stringify(p.annotations || [])));
+            newCmsByIdx.push(JSON.parse(JSON.stringify(p.comments || [])));
           }
         }
       }
@@ -1387,6 +1504,7 @@
       this.redoStack = [];
       for (let i = 0; i < this.pages.length; i++) {
         if (newAnnsByIdx[i]) this.pages[i].annotations = newAnnsByIdx[i];
+        if (newCmsByIdx[i]) this.pages[i].comments = newCmsByIdx[i];
       }
       this.activePageIdx = Math.min(prevActive, this.pages.length - 1);
       this.zoom = prevZoom;
@@ -1432,6 +1550,7 @@
       const outDoc = await PDFDocument.create();
       const srcDoc = this.sourceBytes ? await PDFDocument.load(this.sourceBytes, { ignoreEncryption: true }) : null;
       const newAnnsByIdx = [];
+      const newCmsByIdx = [];
 
       const availW = Math.max(24, targetW - marginPt * 2);
       const availH = Math.max(24, targetH - marginPt * 2);
@@ -1483,8 +1602,10 @@
           const nw = drawVisW / targetW;
           const nh = drawVisH / targetH;
           newAnnsByIdx.push(this._remapAnnotations(p.annotations, (x) => nx0 + x * nw, (y) => topY + y * nh, nw));
+          newCmsByIdx.push(global.InksheetComments ? global.InksheetComments.remapComments(p.comments, (x) => nx0 + x * nw, (y) => topY + y * nh) : []);
         } else {
           newAnnsByIdx.push(JSON.parse(JSON.stringify(p.annotations || [])));
+          newCmsByIdx.push(JSON.parse(JSON.stringify(p.comments || [])));
         }
       }
 
@@ -1495,6 +1616,7 @@
       this.redoStack = [];
       for (let i = 0; i < this.pages.length; i++) {
         if (newAnnsByIdx[i]) this.pages[i].annotations = newAnnsByIdx[i];
+        if (newCmsByIdx[i]) this.pages[i].comments = newCmsByIdx[i];
       }
       this.activePageIdx = Math.min(prevActive, this.pages.length - 1);
       this.zoom = prevZoom;
@@ -1704,6 +1826,21 @@
           outPage.drawImage(wmImg, { x: 0, y: 0, width: W, height: H, opacity: watermarkOpacity });
         }
 
+        // Optional numbered review comment pins on page
+        if (opts.includeComments !== false && Array.isArray(p.comments) && p.comments.length) {
+          const pinR = Math.max(8, Math.min(13, baseUnit * 0.0155));
+          p.comments.forEach((cm, cIdx) => {
+            const pt = mapPt(Math.max(0.015, Math.min(0.985, Number(cm.x) || 0.5)), Math.max(0.015, Math.min(0.985, Number(cm.y) || 0.5)));
+            const colHex = cm.resolved ? '#64748B' : (cm.color || '#F59E0B');
+            const cr = hexToRgb01(colHex);
+            outPage.drawCircle({ x: pt.x, y: pt.y, size: pinR + 1.2, color: rgb(1, 1, 1), opacity: 0.96 });
+            outPage.drawCircle({ x: pt.x, y: pt.y, size: pinR, color: rgb(cr.r, cr.g, cr.b), opacity: 0.96 });
+            const lbl = cm.resolved ? 'v' : String(cIdx + 1);
+            const fsz = Math.max(7.5, Math.round(pinR * 1.05));
+            outPage.drawText(lbl, { x: pt.x - lbl.length * fsz * 0.28, y: pt.y - fsz * 0.36, size: fsz, color: rgb(1, 1, 1) });
+          });
+        }
+
         // Optional centered footer page number
         if (addPageNumbers) {
           const lbl = `${pageIdx + 1} / ${this.pages.length}`;
@@ -1723,6 +1860,10 @@
             nc.width = 0; nc.height = 0;
           }
         }
+      }
+      if (opts.includeComments !== false && global.InksheetComments && this._totalComments() > 0) {
+        const tFn = (global.InksheetI18n && global.InksheetI18n.t) ? global.InksheetI18n.t : null;
+        await global.InksheetComments.appendPdfReviewSummaryPages(outDoc, this.fileName, this.pages, tFn);
       }
       const bytes = await outDoc.save({ useObjectStreams: true });
       return new Blob([bytes], { type: 'application/pdf' });
@@ -1769,6 +1910,245 @@
         entries.push({ path: `page-${String(i + 1).padStart(2, '0')}.pdf`, bytes });
       }
       return global.InksheetZip.buildZipBlob(entries);
+    }
+
+    async splitEveryNToZip(chunkSize = 5) {
+      const n = Math.max(1, Math.min(this.pages.length, Math.floor(Number(chunkSize) || 5)));
+      const { PDFDocument } = global.PDFLib;
+      const fullBytes = new Uint8Array(await (await this.exportAnnotatedPdf()).arrayBuffer());
+      const full = await PDFDocument.load(fullBytes);
+      const total = full.getPageCount();
+      const entries = [];
+      let part = 1;
+      for (let start = 0; start < total; start += n) {
+        const end = Math.min(total, start + n);
+        const idxs = [];
+        for (let i = start; i < end; i++) idxs.push(i);
+        const chunk = await PDFDocument.create();
+        const copied = await chunk.copyPages(full, idxs);
+        copied.forEach((pg) => chunk.addPage(pg));
+        const bytes = await chunk.save({ useObjectStreams: true });
+        entries.push({ path: `part-${String(part).padStart(2, '0')}-p${start + 1}-${end}.pdf`, bytes });
+        part++;
+      }
+      return { blob: await global.InksheetZip.buildZipBlob(entries), parts: entries.length };
+    }
+
+    async getOutline() {
+      if (!this.pdfDoc || !this.pdfDoc.getOutline) return [];
+      try {
+        const raw = await this.pdfDoc.getOutline();
+        if (!Array.isArray(raw) || !raw.length) return [];
+        const srcToDisp = new Map();
+        this.pages.forEach((p, idx) => { if (p.srcIndex >= 0 && !srcToDisp.has(p.srcIndex)) srcToDisp.set(p.srcIndex, idx); });
+        const out = [];
+        const walk = async (items, level) => {
+          for (const it of items) {
+            let pageIdx = -1;
+            try {
+              let dest = it.dest;
+              if (typeof dest === 'string') dest = await this.pdfDoc.getDestination(dest);
+              if (Array.isArray(dest) && dest[0]) {
+                const refIdx = await this.pdfDoc.getPageIndex(dest[0]);
+                if (srcToDisp.has(refIdx)) pageIdx = srcToDisp.get(refIdx);
+              }
+            } catch (_) {}
+            out.push({ title: String(it.title || '').trim() || '(Untitled)', pageIdx, level });
+            if (Array.isArray(it.items) && it.items.length) await walk(it.items, Math.min(4, level + 1));
+          }
+        };
+        await walk(raw, 0);
+        return out;
+      } catch (_) {
+        return [];
+      }
+    }
+
+    async searchText(query) {
+      const q = String(query || '').trim().toLowerCase();
+      if (!q || !this.pages.length) return [];
+      if (!this._textCache) this._textCache = new Map();
+      const hits = [];
+      for (let i = 0; i < this.pages.length; i++) {
+        const p = this.pages[i];
+        let text = this._textCache.get(p.id);
+        if (text === undefined) {
+          if (p.srcIndex >= 0 && this.pdfDoc) {
+            try {
+              const pg = await this.pdfDoc.getPage(p.srcIndex + 1);
+              const tc = await pg.getTextContent();
+              text = (tc.items || []).map((it) => it.str || '').join(' ').replace(/\s+/g, ' ').trim();
+            } catch (_) { text = ''; }
+          } else {
+            text = '';
+          }
+          // Include text annotations on page
+          const annText = (p.annotations || []).filter((a) => a.tool === 'text' && a.text).map((a) => a.text).join(' ');
+          if (annText) text = (text ? text + ' ' : '') + annText;
+          this._textCache.set(p.id, text);
+        }
+        const lower = text.toLowerCase();
+        let pos = 0, count = 0, first = -1;
+        while ((pos = lower.indexOf(q, pos)) !== -1) {
+          if (first < 0) first = pos;
+          count++;
+          pos += q.length;
+        }
+        if (count > 0) {
+          const s = Math.max(0, first - 24);
+          const e = Math.min(text.length, first + q.length + 36);
+          hits.push({ pageIdx: i, count, snippet: (s > 0 ? '…' : '') + text.slice(s, e) + (e < text.length ? '…' : '') });
+        }
+      }
+      return hits;
+    }
+
+    /**
+     * TRUE Permanent Redaction:
+     * Pages with redaction boxes are rasterized at 2.2x DPI with solid fills baked in,
+     * permanently destroying underlying PDF text streams so nothing can be copied/recovered.
+     * Untouched pages remain pure vector copies.
+     */
+    async applyRedactions(redactionsByPageId, fillColor = '#000000') {
+      if (!this.pages.length || !redactionsByPageId) return 0;
+      let totalBoxes = 0;
+      for (const p of this.pages) {
+        const list = redactionsByPageId.get(p.id);
+        if (Array.isArray(list)) totalBoxes += list.length;
+      }
+      if (!totalBoxes) return 0;
+
+      this._pushStructuralUndo();
+      const prevZoom = this.zoom;
+      const prevActive = this.activePageIdx;
+      const { PDFDocument, degrees } = global.PDFLib;
+      const outDoc = await PDFDocument.create();
+      const srcDoc = this.sourceBytes ? await PDFDocument.load(this.sourceBytes, { ignoreEncryption: true }) : null;
+      const newAnnsByIdx = [];
+      const newCmsByIdx = [];
+      const scale = 2.2;
+
+      for (let i = 0; i < this.pages.length; i++) {
+        const p = this.pages[i];
+        const rects = redactionsByPageId.get(p.id) || [];
+        newCmsByIdx.push(JSON.parse(JSON.stringify(p.comments || [])));
+
+        if (rects.length) {
+          const effW = (p.rotation % 180 === 0) ? p.widthPt : p.heightPt;
+          const effH = (p.rotation % 180 === 0) ? p.heightPt : p.widthPt;
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d');
+          if (p.srcIndex >= 0 && this.pdfDoc) {
+            const pdfPage = await this.pdfDoc.getPage(p.srcIndex + 1);
+            const vp = pdfPage.getViewport({ scale, rotation: (pdfPage.rotate + (p.rotation || 0)) % 360 });
+            canvas.width = Math.max(16, Math.round(vp.width));
+            canvas.height = Math.max(16, Math.round(vp.height));
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            await pdfPage.render({ canvasContext: ctx, viewport: vp }).promise;
+          } else {
+            canvas.width = Math.max(16, Math.round(effW * scale));
+            canvas.height = Math.max(16, Math.round(effH * scale));
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+          }
+          if (p.annotations?.length && global.InksheetInk) {
+            const ink = document.createElement('canvas');
+            ink.width = canvas.width; ink.height = canvas.height;
+            global.InksheetInk.drawAnnotations(ink.getContext('2d'), p.annotations, ink.width, ink.height);
+            ctx.drawImage(ink, 0, 0);
+            ink.width = 0; ink.height = 0;
+          }
+          // Bake opaque permanent redaction fills
+          ctx.fillStyle = fillColor === '#FFFFFF' ? '#FFFFFF' : '#000000';
+          for (const r of rects) {
+            const rx = Math.max(0, Math.min(1, r.x)) * canvas.width;
+            const ry = Math.max(0, Math.min(1, r.y)) * canvas.height;
+            const rw = Math.max(0.004, Math.min(1, r.w)) * canvas.width;
+            const rh = Math.max(0.004, Math.min(1, r.h)) * canvas.height;
+            ctx.fillRect(rx, ry, rw, rh);
+          }
+          const pngBlob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+          const emb = await outDoc.embedPng(new Uint8Array(await pngBlob.arrayBuffer()));
+          const pg = outDoc.addPage([effW, effH]);
+          pg.drawImage(emb, { x: 0, y: 0, width: effW, height: effH });
+          canvas.width = 0; canvas.height = 0;
+          newAnnsByIdx.push([]);
+        } else if (p.srcIndex >= 0 && srcDoc) {
+          const [copied] = await outDoc.copyPages(srcDoc, [p.srcIndex]);
+          const pg = outDoc.addPage(copied);
+          if (p.rotation) {
+            const cur = pg.getRotation().angle;
+            pg.setRotation(degrees((cur + p.rotation) % 360));
+          }
+          newAnnsByIdx.push(JSON.parse(JSON.stringify(p.annotations || [])));
+        } else {
+          outDoc.addPage([p.widthPt || 595.28, p.heightPt || 841.89]);
+          newAnnsByIdx.push(JSON.parse(JSON.stringify(p.annotations || [])));
+        }
+      }
+
+      const bytes = await outDoc.save({ useObjectStreams: true });
+      const savedUndo = this.undoStack.slice();
+      await this.loadBytes(bytes, this.fileName, false);
+      this.undoStack = savedUndo;
+      this.redoStack = [];
+      for (let i = 0; i < this.pages.length; i++) {
+        if (newAnnsByIdx[i]) this.pages[i].annotations = newAnnsByIdx[i];
+        if (newCmsByIdx[i]) this.pages[i].comments = newCmsByIdx[i];
+      }
+      this.activePageIdx = Math.min(prevActive, this.pages.length - 1);
+      this.zoom = prevZoom;
+      this.renderLayout();
+      this.renderThumbs();
+      this._emitStats();
+      this.onMutate();
+      return totalBoxes;
+    }
+
+    async batchOrganize({ rotateIdxs = [], deleteIdxs = [], extractIdxs = [] } = {}) {
+      if (extractIdxs.length) {
+        const sorted = Array.from(new Set(extractIdxs)).filter((i) => i >= 0 && i < this.pages.length).sort((a, b) => a - b);
+        if (!sorted.length) return null;
+        const { PDFDocument } = global.PDFLib;
+        const fullBytes = new Uint8Array(await (await this.exportAnnotatedPdf()).arrayBuffer());
+        const full = await PDFDocument.load(fullBytes);
+        const out = await PDFDocument.create();
+        const copied = await out.copyPages(full, sorted);
+        copied.forEach((pg) => out.addPage(pg));
+        return new Blob([await out.save({ useObjectStreams: true })], { type: 'application/pdf' });
+      }
+      if (rotateIdxs.length) {
+        rotateIdxs.forEach((i) => {
+          const p = this.pages[i];
+          if (!p) return;
+          p.rotation = (p.rotation + 90 + 360) % 360;
+          if (Array.isArray(p.comments)) {
+            p.comments.forEach((c) => {
+              const nx = 1 - (Number(c.y) || 0.5), ny = Number(c.x) || 0.5;
+              c.x = Math.max(0.015, Math.min(0.985, nx));
+              c.y = Math.max(0.015, Math.min(0.985, ny));
+            });
+          }
+          p.thumbUrl = null;
+        });
+        this.renderLayout(); this.renderThumbs(); this._emitStats(); this._queueThumbGeneration(); this.onMutate();
+        return true;
+      }
+      if (deleteIdxs.length) {
+        const delSet = new Set(deleteIdxs);
+        const remaining = this.pages.filter((_, i) => !delSet.has(i));
+        if (!remaining.length) {
+          this.onToast((global.InksheetI18n && global.InksheetI18n.t('t_min_page')) || '至少保留 1 页');
+          return false;
+        }
+        this._pushStructuralUndo();
+        this.pages = remaining;
+        this.activePageIdx = Math.min(this.activePageIdx, this.pages.length - 1);
+        this.renderLayout(); this.renderThumbs(); this._emitStats(); this.onMutate();
+        return true;
+      }
+      return false;
     }
 
     async compressPdf(mode = 'raster', opts = {}) {
