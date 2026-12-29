@@ -1057,60 +1057,6 @@
       transition: opacity 0.16s, transform 0.16s; z-index: 160;
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-    /* Touchpad Handwriting Mode & Floating Vector Signature Pad */
-    #tp-reticle {
-      position: fixed; width: 16px; height: 16px; border-radius: 50%;
-      border: 2px solid #0284C7; pointer-events: none; z-index: 9990;
-      transform: translate(-50%, -50%) scale(1); opacity: 0;
-      transition: transform 0.08s ease, opacity 0.14s ease, background 0.08s ease;
-    }
-    #tp-reticle.show { opacity: 0.9; }
-    #tp-reticle.down { transform: translate(-50%, -50%) scale(0.62); }
-    #touchpad-hud {
-      position: fixed; left: 50%; bottom: max(18px, calc(env(safe-area-inset-bottom) + 12px));
-      transform: translateX(-50%) translateY(16px); opacity: 0; pointer-events: none;
-      display: flex; align-items: center; gap: 8px; flex-wrap: nowrap;
-      padding: 6px 10px 6px 12px; border-radius: 999px;
-      background: rgba(15, 23, 42, 0.88); color: #F1F5F9;
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.34);
-      font-size: 11.5px; font-weight: 600; z-index: 1200;
-      transition: opacity 0.18s ease, transform 0.18s ease;
-      max-width: calc(100vw - 24px); overflow-x: auto; white-space: nowrap;
-    }
-    #touchpad-hud.show { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; }
-    .tp-pill-btn {
-      appearance: none; border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.08);
-      color: #E2E8F0; height: 24px; padding: 0 8px; border-radius: 999px;
-      font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap;
-    }
-    .tp-pill-btn.active { background: #0284C7; border-color: #38BDF8; color: #fff; }
-    .sig-pad-wrap {
-      position: relative; width: 100%; border-radius: 12px;
-      border: 1.5px dashed var(--line-strong, rgba(148,163,184,0.45));
-      background: #FFFFFF; overflow: hidden; touch-action: none;
-    }
-    #sig-pad-canvas { display: block; width: 100%; height: 210px; cursor: crosshair; touch-action: none; }
-    #sig-pad-hint {
-      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-      font-size: 12.5px; color: #94A3B8; pointer-events: none; transition: opacity 0.15s ease;
-    }
-    .sig-controls-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-    .sig-swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
-    .sig-swatch.active { border-color: #0284C7; box-shadow: 0 0 0 2px #fff inset; }
-    .sig-saved-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-    .sig-saved-row:empty { display: none; }
-    .sig-saved-chip {
-      position: relative; border: 1px solid var(--line, rgba(148,163,184,0.35)); background: #FFFFFF;
-      border-radius: 8px; padding: 3px 6px; cursor: pointer; display: inline-flex; align-items: center;
-    }
-    .sig-saved-chip:hover { border-color: #0284C7; }
-    .sig-saved-del {
-      position: absolute; top: -6px; right: -6px; width: 16px; height: 16px; border-radius: 50%;
-      border: none; background: #EF4444; color: #fff; font-size: 11px; line-height: 1; cursor: pointer;
-      display: flex; align-items: center; justify-content: center; padding: 0;
-    }
 
     /* True Zen Mode — hide all UI chrome & buttons, show only floating Exit Zen pill */
     html.zen-mode .topbar,
@@ -1313,14 +1259,6 @@
       <button type="button" class="btn" data-tool="rect" data-i18n="tool_rect" title="R">矩形</button>
       <button type="button" class="btn" data-tool="ellipse" data-i18n="tool_ellipse" title="O">椭圆</button>
       <button type="button" class="btn" data-tool="text" data-i18n="tool_text" title="T">文字</button>
-      <button type="button" class="btn" id="btn-touchpad-mode" data-i18n-title="tool_touchpad_title" title="触控板辅助书写（按住空格落笔）">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px;"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="2" y1="15" x2="22" y2="15"/><line x1="12" y1="15" x2="12" y2="20"/></svg>
-        <span data-i18n="tool_touchpad">触控板</span>
-      </button>
-      <button type="button" class="btn" id="btn-signature" data-i18n-title="tool_sign_title" title="打开签名板（支持触控板书写）">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px;"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
-        <span data-i18n="tool_sign">签名</span>
-      </button>
       <button type="button" class="btn" data-tool="eraser-stroke" data-i18n="tool_eraser_stroke" title="X">笔画橡皮</button>
       <button type="button" class="btn" data-tool="eraser-partial" data-i18n="tool_eraser_partial" title="E">局部橡皮</button>
       <div class="tb-sep"></div>
@@ -1780,48 +1718,6 @@
     <span data-i18n="fs_exit">退出禅模式</span>
   </button>
 
-  <div id="touchpad-hud" role="status" aria-live="polite">
-    <span id="tp-hud-state" data-i18n="tp_hint">按住空格落笔，松开抬笔 · 也可直接拖拽</span>
-    <span style="opacity:.35;">|</span>
-    <button type="button" class="tp-pill-btn" data-tp-smooth="light" data-i18n="tp_smooth_light">轻</button>
-    <button type="button" class="tp-pill-btn active" data-tp-smooth="medium" data-i18n="tp_smooth_med">中</button>
-    <button type="button" class="tp-pill-btn" data-tp-smooth="strong" data-i18n="tp_smooth_strong">强</button>
-    <button type="button" class="tp-pill-btn active" id="tp-taper-btn" data-i18n="tp_taper_on">笔锋 开</button>
-    <button type="button" class="tp-pill-btn" id="tp-hud-close" aria-label="Close">×</button>
-  </div>
-
-  <!-- Vector Signature Pad Modal -->
-  <div class="modal-backdrop" id="modal-signature">
-    <div class="modal-card" style="max-width:600px;width:min(600px,94vw);" role="dialog" aria-modal="true">
-      <div class="modal-head" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-        <strong style="font-size:15px;" data-i18n="sig_title">矢量签名板</strong>
-        <button type="button" class="btn sq" id="btn-sig-close" aria-label="Close">×</button>
-      </div>
-      <div class="sig-pad-wrap">
-        <canvas id="sig-pad-canvas"></canvas>
-        <div id="sig-pad-hint" data-i18n="sig_hint">在此拖动或按住空格使用触控板书写</div>
-      </div>
-      <div class="sig-controls-row">
-        <div style="display:flex;align-items:center;gap:6px;">
-          <button type="button" class="sig-swatch active" data-sig-color="#15171C" style="background:#15171C;" aria-label="Black"></button>
-          <button type="button" class="sig-swatch" data-sig-color="#1D4ED8" style="background:#1D4ED8;" aria-label="Blue"></button>
-          <button type="button" class="sig-swatch" data-sig-color="#DC2626" style="background:#DC2626;" aria-label="Red"></button>
-          <span style="opacity:.3;margin:0 2px;">|</span>
-          <button type="button" class="btn" data-sig-w="0.008" style="height:26px;padding:0 8px;font-size:11px;" data-i18n="w_thin">细</button>
-          <button type="button" class="btn active" data-sig-w="0.012" style="height:26px;padding:0 8px;font-size:11px;" data-i18n="w_med">中</button>
-          <button type="button" class="btn" data-sig-w="0.018" style="height:26px;padding:0 8px;font-size:11px;" data-i18n="w_thick">粗</button>
-        </div>
-        <div style="display:flex;align-items:center;gap:6px;">
-          <button type="button" class="btn" id="btn-sig-undo" style="height:28px;font-size:12px;" data-i18n="sig_undo">撤销一笔</button>
-          <button type="button" class="btn" id="btn-sig-clear" style="height:28px;font-size:12px;" data-i18n="sig_clear">清空</button>
-          <button type="button" class="btn" id="btn-sig-save" style="height:28px;font-size:12px;" data-i18n="sig_save">保存常用</button>
-          <button type="button" class="btn primary" id="btn-sig-insert" style="height:28px;font-size:12px;" data-i18n="sig_insert">插入签名</button>
-        </div>
-      </div>
-      <div class="sig-saved-row" id="sig-saved-row"></div>
-    </div>
-  </div>
-
   <div class="toast" id="toast"></div>
 
   <script src="./vendor/pdf-lib.min.js"></script>
@@ -1829,7 +1725,6 @@
   <script src="./inksheet-store.js"></script>
   <script src="./inksheet-zip.js"></script>
   <script src="./inksheet-ink.js"></script>
-  <script src="./inksheet-touchpad.js"></script>
   <script src="./inksheet-translate.js"></script>
   <script src="./inksheet-office.js"></script>
   <script src="./inksheet-pdf.js"></script>
@@ -3781,28 +3676,6 @@
       setMode('empty');
       applyLangRefresh();
       scheduleBrandContrast();
-
-      if (window.InksheetTouchpad) {
-        window.inksheetTouchpad = InksheetTouchpad.init({
-          toolState,
-          setTool,
-          getMode: () => mode,
-          getActiveInkCtrl: (cx, cy) => {
-            if (mode === 'pdf') return pdfStudio.getInkCtrlAt(cx, cy);
-            if (mode === 'image') return imgEditor.inkCtrl || null;
-            return null;
-          },
-          insertSignature: (ann) => {
-            if (mode === 'pdf') return pdfStudio.insertSignatureOnActivePage(ann);
-            if (mode === 'image' && imgEditor.inkCtrl && typeof imgEditor.inkCtrl.insertAnnotation === 'function') {
-              return imgEditor.inkCtrl.insertAnnotation(ann, true);
-            }
-            return false;
-          },
-          toast,
-          t
-        });
-      }
 
       (async () => {
         if (!window.InksheetStore) return;

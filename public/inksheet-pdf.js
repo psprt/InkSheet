@@ -1151,31 +1151,6 @@
       this.onMutate();
       return true;
     }
-    insertSignatureOnActivePage(sigAnn) {
-      const p = this.pages[this.activePageIdx];
-      if (!p || !sigAnn) return false;
-      if (p.inkCtrl && typeof p.inkCtrl.insertAnnotation === 'function') {
-        return p.inkCtrl.insertAnnotation(sigAnn, true);
-      }
-      this._pushUndo();
-      p.annotations = [...(p.annotations || []), sigAnn];
-      this._redrawLiveInk();
-      this.renderThumbs();
-      this._emitStats();
-      this.onMutate();
-      return true;
-    }
-    getInkCtrlAt(clientX, clientY) {
-      const els = document.elementsFromPoint ? document.elementsFromPoint(clientX, clientY) : [];
-      for (const el of els) {
-        if (el && el.classList && el.classList.contains('ink-canvas')) {
-          const hit = this.pages.find((p) => p && p.inkCanvas === el && p.inkCtrl);
-          if (hit) return hit.inkCtrl;
-        }
-      }
-      const p = this.pages[this.activePageIdx];
-      return (p && p.inkCtrl) || null;
-    }
 
     /* ---------------- Annotation Rect Remapper (for Crop & Unify) ---------------- */
     _remapAnnotations(annotations, fnX, fnY, scaleW = 1) {
@@ -1191,15 +1166,7 @@
           copy.x2 = fnX(copy.x2); copy.y2 = fnY(copy.y2);
         }
         if (typeof copy.x === 'number' && typeof copy.y === 'number') {
-          if (copy.tool === 'signature' && typeof copy.w === 'number' && typeof copy.h === 'number') {
-            const x1 = fnX(copy.x), y1 = fnY(copy.y);
-            const x2 = fnX(copy.x + copy.w), y2 = fnY(copy.y + copy.h);
-            copy.x = Math.min(x1, x2); copy.y = Math.min(y1, y2);
-            copy.w = Math.max(0.01, Math.abs(x2 - x1));
-            copy.h = Math.max(0.01, Math.abs(y2 - y1));
-          } else {
-            copy.x = fnX(copy.x); copy.y = fnY(copy.y);
-          }
+          copy.x = fnX(copy.x); copy.y = fnY(copy.y);
         }
         if (typeof copy.width === 'number') copy.width = copy.width * scaleW;
         if (typeof copy.fontSize === 'number') copy.fontSize = copy.fontSize * scaleW;
@@ -1665,32 +1632,6 @@
                 const curPt = mapPt(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry);
                 outPage.drawLine({ start: prevPt, end: curPt, thickness: lw, color, opacity: ann.opacity ?? 1 });
                 prevPt = curPt;
-              }
-            } else if (ann.tool === 'signature' && Array.isArray(ann.strokes)) {
-              const bx = ann.x || 0, by = ann.y || 0, bw = ann.w || 0.2, bh = ann.h || 0.08;
-              const sBase = Math.min(bw * dispW, bh * dispH);
-              const op = ann.opacity ?? 1;
-              for (const st of ann.strokes) {
-                if (!st || !Array.isArray(st.points) || !st.points.length) continue;
-                const sc = hexToRgb01(st.color || '#15171C');
-                const sColor = rgb(sc.r, sc.g, sc.b);
-                const slw = Math.max(0.7, (st.width || 0.028) * sBase);
-                if (st.points.length === 1) {
-                  const pt = mapPt(bx + st.points[0].x * bw, by + st.points[0].y * bh);
-                  outPage.drawCircle({ x: pt.x, y: pt.y, size: Math.max(0.6, slw * 0.45), color: sColor, opacity: op });
-                } else {
-                  for (let i = 1; i < st.points.length; i++) {
-                    const a = st.points[i - 1], b = st.points[i];
-                    const pAvg = ((a.p || 0.55) + (b.p || 0.55)) * 0.5;
-                    outPage.drawLine({
-                      start: mapPt(bx + a.x * bw, by + a.y * bh),
-                      end: mapPt(bx + b.x * bw, by + b.y * bh),
-                      thickness: Math.max(0.6, slw * (0.45 + pAvg * 0.95)),
-                      color: sColor,
-                      opacity: op
-                    });
-                  }
-                }
               }
             } else if (ann.tool === 'text' && ann.text) {
               const fs = Math.max(10, Math.round((ann.fontSize || 0.026) * baseUnit));
