@@ -75,6 +75,9 @@
       const totalH = Math.max(fs * 1.25, lines.length * fs * 1.25);
       return nx >= ann.x - radius && nx <= ann.x + w + radius && ny >= ann.y - radius && ny <= ann.y + totalH + radius;
     }
+    if (ann.tool === 'signature') {
+      return nx >= ann.x - radius && nx <= ann.x + ann.w + radius && ny >= ann.y - radius && ny <= ann.y + ann.h + radius;
+    }
     return false;
   }
 
@@ -130,6 +133,9 @@
       const nh = Math.max(0.02, totalHPx / Math.max(1, h));
       return { x: ann.x, y: ann.y, w: nw, h: nh };
     }
+    if (ann.tool === 'signature') {
+      return { x: ann.x, y: ann.y, w: Math.max(0.02, ann.w || 0.2), h: Math.max(0.02, ann.h || 0.08) };
+    }
     return null;
   }
 
@@ -139,7 +145,7 @@
   function hitTestSelect(ann, nx, ny, w = 1000, h = 1000, ctx = null, radius = 0.018) {
     if (!ann) return false;
     const r = Math.max(0.016, radius);
-    if (ann.tool === 'text') {
+    if (ann.tool === 'text' || ann.tool === 'signature') {
       const b = getAnnotationBounds(ann, w, h, ctx);
       if (!b) return false;
       const pad = 0.01;
@@ -195,7 +201,7 @@
       cdx = Math.max(-b.x, Math.min(1 - (b.x + b.w), dx));
       cdy = Math.max(-b.y, Math.min(1 - (b.y + b.h), dy));
     }
-    if (out.tool === 'text') {
+    if (out.tool === 'text' || out.tool === 'signature') {
       out.x = Math.max(0, Math.min(0.98, out.x + cdx));
       out.y = Math.max(0, Math.min(0.98, out.y + cdy));
     } else if (out.tool === 'line' || out.tool === 'arrow' || out.tool === 'rect' || out.tool === 'ellipse') {
@@ -262,6 +268,22 @@
       out.x1 = minX; out.y1 = minY;
       out.x2 = Math.max(minX + 0.008, maxX);
       out.y2 = Math.max(minY + 0.008, maxY);
+      return out;
+    }
+
+    if (out.tool === 'signature') {
+      const aspect = Math.max(0.25, (startBounds.w || 0.2) / Math.max(0.01, startBounds.h || 0.08));
+      let tw = Math.max(0.03, maxX - minX);
+      let th = Math.max(0.02, maxY - minY);
+      // Preserve signature aspect ratio by default so signatures never squash
+      if (!shiftKey) {
+        if (tw / th > aspect) tw = th * aspect;
+        else th = tw / aspect;
+      }
+      out.x = handle.includes('w') ? Math.max(0, x1 - tw) : minX;
+      out.y = handle.includes('n') ? Math.max(0, y1 - th) : minY;
+      out.w = Math.min(1 - out.x, tw);
+      out.h = Math.min(1 - out.y, th);
       return out;
     }
 
@@ -504,6 +526,24 @@
           ctx.textBaseline = 'top';
           const lines = String(ann.text || '').split('\n');
           lines.forEach((ln, idx) => ctx.fillText(ln, ann.x * w, ann.y * h + idx * fs * 1.25));
+        } else if (ann.tool === 'signature' && Array.isArray(ann.strokes)) {
+          ctx.globalAlpha = ann.opacity ?? 1;
+          const ox = (ann.x || 0) * w;
+          const oy = (ann.y || 0) * h;
+          const bw = Math.max(4, (ann.w || 0.2) * w);
+          const bh = Math.max(4, (ann.h || 0.08) * h);
+          const sBase = Math.min(bw, bh);
+          ctx.save();
+          ctx.translate(ox, oy);
+          for (const st of ann.strokes) {
+            if (!st || !Array.isArray(st.points) || !st.points.length) continue;
+            const lw = Math.max(1.1, (st.width || 0.028) * sBase);
+            ctx.strokeStyle = st.color || '#15171C';
+            ctx.fillStyle = st.color || '#15171C';
+            ctx.lineWidth = lw;
+            renderSmoothPath(ctx, st.points, bw, bh, st.isPen !== false, lw);
+          }
+          ctx.restore();
         }
         ctx.restore();
       }
@@ -743,6 +783,8 @@
     let selectedId = null;
     let selectDrag = null; // { mode: 'move'|'resize', handle, startPt, startAnn, startBounds, pushedUndo, moved, pointerId, clientX, clientY }
     let lastTextTap = { id: null, time: 0 };
+    let tpFilter = null;
+    let tpLastP = 0.68;
 
     const getState = opts.getToolState;
     const getList = opts.getAnnotations;
@@ -1100,15 +1142,27 @@
       if (effectiveTool === 'line' || effectiveTool === 'arrow' || effectiveTool === 'rect' || effectiveTool === 'ellipse') {
         activeAnn = { id: uid(), tool: effectiveTool, color: ts.color, width: ts.width, opacity: ts.opacity ?? 1, x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
       } else {
+        const useTp = !!(ts.touchpadMode && ev.pointerType === 'mouse' && effectiveTool === 'pen' && global.InksheetTouchpad);
+        let initPt = pt;
+        if (useTp) {
+          tpFilter = new global.InksheetTouchpad.OneEuroFilter2D();
+          tpFilter.setSmoothPreset(ts.touchpadSmooth || 'medium');
+          const r = canvas.getBoundingClientRect();
+          const fp = tpFilter.filter(ev.clientX - r.left, ev.clientY - r.top, ev.timeStamp || performance.now());
+          tpLastP = 0.7;
+          initPt = { x: Math.max(0, Math.min(1, fp.x / Math.max(1, r.width))), y: Math.max(0, Math.min(1, fp.y / Math.max(1, r.height))), p: tpLastP };
+        } else {
+          tpFilter = null;
+        }
         activeAnn = {
           id: uid(),
           tool: effectiveTool,
-          isPen: isPen && effectiveTool === 'pen',
+          isPen: (isPen || (useTp && ts.touchpadTaper !== false)) && effectiveTool === 'pen',
           color: ts.color,
           width: effectiveTool === 'mosaic' ? Math.max(0.024, ts.width * 6) : ts.width,
           blockSize: 12,
           opacity: effectiveTool === 'highlighter' ? Math.min(0.55, (ts.opacity ?? 1) * 0.42) : (ts.opacity ?? 1),
-          points: [pt]
+          points: [initPt]
         };
       }
       redraw();
@@ -1229,8 +1283,16 @@
             activeAnn.y2 = pt.y;
           }
         } else {
+          let np = pt;
+          if (tpFilter && global.InksheetTouchpad) {
+            const r = canvas.getBoundingClientRect();
+            const fp = tpFilter.filter(ce.clientX - r.left, ce.clientY - r.top, ce.timeStamp || performance.now());
+            const p = global.InksheetTouchpad.speedToPressure(fp.speed, tpLastP);
+            tpLastP = p;
+            np = { x: Math.max(0, Math.min(1, fp.x / Math.max(1, r.width))), y: Math.max(0, Math.min(1, fp.y / Math.max(1, r.height))), p };
+          }
           const prev = activeAnn.points[activeAnn.points.length - 1];
-          if (Math.hypot(pt.x - prev.x, pt.y - prev.y) >= 0.0015) activeAnn.points.push(pt);
+          if (Math.hypot(np.x - prev.x, np.y - prev.y) >= 0.0012) activeAnn.points.push(np);
         }
       }
       redraw();
@@ -1298,6 +1360,67 @@
       deleteSelected: deleteSelectedLocal,
       nudgeSelected: nudgeSelectedLocal,
       updateSelectedStyle: updateSelectedStyleLocal,
+      beginExternalStroke: (clientX, clientY, tsMs) => {
+        const ts = getState();
+        if (!ts || !global.InksheetTouchpad) return false;
+        const r = canvas.getBoundingClientRect();
+        if (!r.width || !r.height) return false;
+        tpFilter = new global.InksheetTouchpad.OneEuroFilter2D();
+        tpFilter.setSmoothPreset(ts.touchpadSmooth || 'medium');
+        const fp = tpFilter.filter(clientX - r.left, clientY - r.top, tsMs || performance.now());
+        tpLastP = 0.7;
+        const pt = { x: Math.max(0, Math.min(1, fp.x / Math.max(1, r.width))), y: Math.max(0, Math.min(1, fp.y / Math.max(1, r.height))), p: tpLastP };
+        drawing = true;
+        activeTool = 'pen';
+        activePointerId = 'tp-ext';
+        activeAnn = {
+          id: uid(),
+          tool: 'pen',
+          isPen: ts.touchpadTaper !== false,
+          color: ts.color || '#0284C7',
+          width: ts.width || 0.004,
+          opacity: ts.opacity ?? 1,
+          points: [pt]
+        };
+        redraw();
+        return true;
+      },
+      moveExternalStroke: (clientX, clientY, tsMs) => {
+        if (!drawing || activePointerId !== 'tp-ext' || !activeAnn || !tpFilter || !global.InksheetTouchpad) return;
+        const r = canvas.getBoundingClientRect();
+        const fp = tpFilter.filter(clientX - r.left, clientY - r.top, tsMs || performance.now());
+        const p = global.InksheetTouchpad.speedToPressure(fp.speed, tpLastP);
+        tpLastP = p;
+        const np = { x: Math.max(0, Math.min(1, fp.x / Math.max(1, r.width))), y: Math.max(0, Math.min(1, fp.y / Math.max(1, r.height))), p };
+        const prev = activeAnn.points[activeAnn.points.length - 1];
+        if (!prev || Math.hypot(np.x - prev.x, np.y - prev.y) >= 0.0012) {
+          activeAnn.points.push(np);
+          redraw();
+        }
+      },
+      endExternalStroke: () => {
+        if (!drawing || activePointerId !== 'tp-ext') return;
+        drawing = false;
+        activePointerId = null;
+        tpFilter = null;
+        if (activeAnn) {
+          const done = activeAnn;
+          activeAnn = null;
+          onBeforeMutate();
+          setList([...getList(), done]);
+          redraw();
+          onCommit();
+        }
+      },
+      insertAnnotation: (ann, selectAfter = true) => {
+        if (!ann) return false;
+        onBeforeMutate();
+        setList([...getList(), ann]);
+        if (selectAfter) setSelected(ann.id);
+        else redraw();
+        onCommit();
+        return true;
+      },
       _setSelectedIdLocal: setSelectedIdLocal
     };
     return ctrlApi;
