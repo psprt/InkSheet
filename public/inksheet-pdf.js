@@ -112,6 +112,7 @@
       this.maxLive = MAX_LIVE_CANVASES;
       this.copiedPage = null;
       this._textCache = new Map();
+      this._paraCache = new Map();
 
       // Crop state (normalized [0..1] on active page)
       this.cropActive = false;
@@ -189,6 +190,7 @@
         rotation: p.rotation || 0,
         annotations: JSON.parse(JSON.stringify(p.annotations || [])),
         comments: JSON.parse(JSON.stringify(p.comments || [])),
+        textEdits: JSON.parse(JSON.stringify(p.textEdits || [])),
         thumbUrl: null
       }));
     }
@@ -242,6 +244,7 @@
         rotation: p.rotation || 0,
         annotations: JSON.parse(JSON.stringify(p.annotations || [])),
         comments: JSON.parse(JSON.stringify(p.comments || [])),
+        textEdits: JSON.parse(JSON.stringify(p.textEdits || [])),
         thumbUrl: null
       }));
       this.activePageIdx = Math.max(0, Math.min(this.pages.length - 1, entry.activePageIdx || 0));
@@ -312,7 +315,7 @@
 
     syncInteractiveTool() {
       const ts = this.getToolState();
-      const interactive = !this.cropActive && (!ts || (ts.tool !== 'pan' && ts.tool !== 'comment' && ts.tool !== 'redact'));
+      const interactive = !this.cropActive && (!ts || (ts.tool !== 'pan' && ts.tool !== 'comment' && ts.tool !== 'redact' && ts.tool !== 'edit-text'));
       for (const info of this.liveSlots.values()) {
         if (info.inkCtrl && info.inkCtrl.setInteractive) info.inkCtrl.setInteractive(interactive);
       }
@@ -410,11 +413,13 @@
       this.sourceBytes = null;
       this.transMap.clear();
       if (this._textCache) this._textCache.clear();
+      if (this._paraCache) this._paraCache.clear();
     }
 
     async loadBytes(u8, fileName = 'document.pdf', preserveAnnotations = false) {
       const oldAnns = preserveAnnotations ? this.pages.map((p) => p.annotations) : null;
       const oldCms = preserveAnnotations ? this.pages.map((p) => p.comments || []) : null;
+      const oldTes = preserveAnnotations ? this.pages.map((p) => p.textEdits || []) : null;
       await this.destroyDoc();
       const lib = await this.ensurePdfJs();
       this.sourceBytes = u8 instanceof Uint8Array ? u8.slice() : new Uint8Array(u8);
@@ -435,6 +440,7 @@
           rotation: 0,
           annotations: (oldAnns && oldAnns[i - 1]) ? oldAnns[i - 1] : [],
           comments: (oldCms && oldCms[i - 1]) ? oldCms[i - 1] : [],
+          textEdits: (oldTes && oldTes[i - 1]) ? oldTes[i - 1] : [],
           thumbUrl: null
         });
       }
@@ -465,7 +471,8 @@
           heightPt: p.heightPt,
           rotation: p.rotation || 0,
           annotations: JSON.parse(JSON.stringify(p.annotations || [])),
-          comments: JSON.parse(JSON.stringify(p.comments || []))
+          comments: JSON.parse(JSON.stringify(p.comments || [])),
+          textEdits: JSON.parse(JSON.stringify(p.textEdits || []))
         }))
       };
     }
@@ -489,6 +496,7 @@
         rotation: Number(p.rotation) || 0,
         annotations: Array.isArray(p.annotations) ? p.annotations : [],
         comments: Array.isArray(p.comments) ? p.comments : [],
+        textEdits: Array.isArray(p.textEdits) ? p.textEdits : [],
         thumbUrl: null
       }));
       this.activePageIdx = Math.max(0, Math.min(this.pages.length - 1, Number(saved.activePageIdx) || 0));
@@ -1138,6 +1146,10 @@
           c.y = Math.max(0.015, Math.min(0.985, y));
         });
       }
+      if (steps && Array.isArray(p.textEdits) && p.textEdits.length && global.InksheetTextEdit) {
+        p.textEdits = global.InksheetTextEdit.rotateTextEditsCW(p.textEdits, steps);
+      }
+      if (this._paraCache) this._paraCache.delete(p.id);
       p.thumbUrl = null;
       this.renderLayout(); this.renderThumbs(); this._emitStats();
       this._queueThumbGeneration();
@@ -1154,6 +1166,7 @@
         rotation: src.rotation,
         annotations: JSON.parse(JSON.stringify(src.annotations || [])),
         comments: JSON.parse(JSON.stringify(src.comments || [])),
+        textEdits: JSON.parse(JSON.stringify(src.textEdits || [])),
         thumbUrl: src.thumbUrl
       };
       this.pages.splice(idx + 1, 0, copy);
@@ -1172,6 +1185,7 @@
         rotation: src.rotation || 0,
         annotations: JSON.parse(JSON.stringify(src.annotations || [])),
         comments: JSON.parse(JSON.stringify(src.comments || [])),
+        textEdits: JSON.parse(JSON.stringify(src.textEdits || [])),
         thumbUrl: src.thumbUrl || null
       };
       return true;
@@ -1198,6 +1212,7 @@
         rotation: src.rotation || 0,
         annotations: JSON.parse(JSON.stringify(src.annotations || [])),
         comments: JSON.parse(JSON.stringify(src.comments || [])),
+        textEdits: JSON.parse(JSON.stringify(src.textEdits || [])),
         thumbUrl: src.thumbUrl || null
       };
       this.pages.splice(pos, 0, copy);
@@ -1236,7 +1251,7 @@
     insertBlankPage(afterIdx = null) {
       const ref = this.pages[this.activePageIdx] || { widthPt: 595, heightPt: 842 };
       const pos = afterIdx === null ? this.activePageIdx + 1 : afterIdx;
-      this.pages.splice(pos, 0, { id: InksheetInk.uid(), srcIndex: -1, widthPt: ref.widthPt, heightPt: ref.heightPt, rotation: 0, annotations: [], comments: [], thumbUrl: null });
+      this.pages.splice(pos, 0, { id: InksheetInk.uid(), srcIndex: -1, widthPt: ref.widthPt, heightPt: ref.heightPt, rotation: 0, annotations: [], comments: [], textEdits: [], thumbUrl: null });
       this.renderLayout(); this.renderThumbs(); this._emitStats();
       this._queueThumbGeneration();
       this.onMutate();
@@ -1476,9 +1491,11 @@
             outPage.setMediaBox(nx, ny, nw, nh);
             newAnnsByIdx.push(this._remapAnnotations(p.annotations, (x) => (x - c.x) / c.w, (y) => (y - c.y) / c.h, 1 / c.w));
             newCmsByIdx.push(global.InksheetComments ? global.InksheetComments.remapComments(p.comments, (x) => (x - c.x) / c.w, (y) => (y - c.y) / c.h) : []);
+            p._tmpTe = global.InksheetTextEdit ? global.InksheetTextEdit.remapTextEdits(p.textEdits, (x) => (x - c.x) / c.w, (y) => (y - c.y) / c.h, 1 / c.w) : [];
           } else {
             newAnnsByIdx.push(JSON.parse(JSON.stringify(p.annotations || [])));
             newCmsByIdx.push(JSON.parse(JSON.stringify(p.comments || [])));
+            p._tmpTe = JSON.parse(JSON.stringify(p.textEdits || []));
           }
         } else {
           const effW = (p.rotation % 180 === 0) ? p.widthPt : p.heightPt;
@@ -1487,13 +1504,16 @@
             outPage = outDoc.addPage([Math.max(12, effW * c.w), Math.max(12, effH * c.h)]);
             newAnnsByIdx.push(this._remapAnnotations(p.annotations, (x) => (x - c.x) / c.w, (y) => (y - c.y) / c.h, 1 / c.w));
             newCmsByIdx.push(global.InksheetComments ? global.InksheetComments.remapComments(p.comments, (x) => (x - c.x) / c.w, (y) => (y - c.y) / c.h) : []);
+            p._tmpTe = global.InksheetTextEdit ? global.InksheetTextEdit.remapTextEdits(p.textEdits, (x) => (x - c.x) / c.w, (y) => (y - c.y) / c.h, 1 / c.w) : [];
           } else {
             outPage = outDoc.addPage([effW, effH]);
             newAnnsByIdx.push(JSON.parse(JSON.stringify(p.annotations || [])));
             newCmsByIdx.push(JSON.parse(JSON.stringify(p.comments || [])));
+            p._tmpTe = JSON.parse(JSON.stringify(p.textEdits || []));
           }
         }
       }
+      const cropTesByIdx = this.pages.map((p) => { const v = p._tmpTe || []; delete p._tmpTe; return v; });
 
       const bytes = await outDoc.save({ useObjectStreams: true });
       const savedUndo = this.undoStack.slice();
@@ -1505,6 +1525,7 @@
       for (let i = 0; i < this.pages.length; i++) {
         if (newAnnsByIdx[i]) this.pages[i].annotations = newAnnsByIdx[i];
         if (newCmsByIdx[i]) this.pages[i].comments = newCmsByIdx[i];
+        if (cropTesByIdx[i]) this.pages[i].textEdits = cropTesByIdx[i];
       }
       this.activePageIdx = Math.min(prevActive, this.pages.length - 1);
       this.zoom = prevZoom;
@@ -1603,11 +1624,14 @@
           const nh = drawVisH / targetH;
           newAnnsByIdx.push(this._remapAnnotations(p.annotations, (x) => nx0 + x * nw, (y) => topY + y * nh, nw));
           newCmsByIdx.push(global.InksheetComments ? global.InksheetComments.remapComments(p.comments, (x) => nx0 + x * nw, (y) => topY + y * nh) : []);
+          p._tmpTe = global.InksheetTextEdit ? global.InksheetTextEdit.remapTextEdits(p.textEdits, (x) => nx0 + x * nw, (y) => topY + y * nh, nw) : [];
         } else {
           newAnnsByIdx.push(JSON.parse(JSON.stringify(p.annotations || [])));
           newCmsByIdx.push(JSON.parse(JSON.stringify(p.comments || [])));
+          p._tmpTe = JSON.parse(JSON.stringify(p.textEdits || []));
         }
       }
+      const normTesByIdx = this.pages.map((p) => { const v = p._tmpTe || []; delete p._tmpTe; return v; });
 
       const bytes = await outDoc.save({ useObjectStreams: true });
       const savedUndo = this.undoStack.slice();
@@ -1617,6 +1641,7 @@
       for (let i = 0; i < this.pages.length; i++) {
         if (newAnnsByIdx[i]) this.pages[i].annotations = newAnnsByIdx[i];
         if (newCmsByIdx[i]) this.pages[i].comments = newCmsByIdx[i];
+        if (normTesByIdx[i]) this.pages[i].textEdits = normTesByIdx[i];
       }
       this.activePageIdx = Math.min(prevActive, this.pages.length - 1);
       this.zoom = prevZoom;
@@ -1691,6 +1716,28 @@
             opacity
           });
         };
+
+        // In-place edited PDF paragraphs (drawn before ink so annotations stay on top)
+        if (Array.isArray(p.textEdits) && p.textEdits.length && global.InksheetTextEdit) {
+          for (const ed of p.textEdits) {
+            const padX = 1.5 / Math.max(1, dispW);
+            const padY = 1.2 / Math.max(1, dispH);
+            const c0 = mapPt(Math.max(0, ed.origBox.x - padX), Math.max(0, ed.origBox.y - padY));
+            const c1 = mapPt(Math.min(1, ed.origBox.x + ed.origBox.w + padX), Math.min(1, ed.origBox.y + ed.origBox.h + padY));
+            const bgRgb = hexToRgb01(ed.bgColor || '#FFFFFF');
+            outPage.drawRectangle({
+              x: Math.min(c0.x, c1.x),
+              y: Math.min(c0.y, c1.y),
+              width: Math.abs(c1.x - c0.x),
+              height: Math.abs(c1.y - c0.y),
+              color: rgb(bgRgb.r, bgRgb.g, bgRgb.b)
+            });
+            const tc = global.InksheetTextEdit.renderEditTextToCanvas(ed, dispW, dispH, 3);
+            const box = ed.box || ed.origBox;
+            await drawDisplayRectImage(tc, box.x, box.y, tc.width / 3, tc.height / 3, 1);
+            tc.width = 0; tc.height = 0;
+          }
+        }
 
         if (!opts.skipInk && p.annotations?.length) {
           for (const ann of p.annotations) {
@@ -1910,6 +1957,23 @@
         entries.push({ path: `page-${String(i + 1).padStart(2, '0')}.pdf`, bytes });
       }
       return global.InksheetZip.buildZipBlob(entries);
+    }
+
+    async getEditableParagraphs(pageIdx) {
+      const p = this.pages[pageIdx];
+      if (!p || p.srcIndex < 0 || !this.pdfDoc || !global.InksheetTextEdit) return [];
+      if (!this._paraCache) this._paraCache = new Map();
+      const key = `${p.id}:${p.rotation || 0}`;
+      if (this._paraCache.has(key)) return this._paraCache.get(key);
+      try {
+        const pdfPage = await this.pdfDoc.getPage(p.srcIndex + 1);
+        const tc = await pdfPage.getTextContent();
+        const paras = global.InksheetTextEdit.extractEditableParagraphs(pdfPage, tc, p.rotation || 0);
+        this._paraCache.set(key, paras);
+        return paras;
+      } catch (_) {
+        return [];
+      }
     }
 
     async splitEveryNToZip(chunkSize = 5) {

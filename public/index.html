@@ -887,17 +887,80 @@
       border-radius: 50%; border: 1px solid #FFF; background: #DC2626; color: #FFF;
       font-size: 11px; line-height: 1; padding: 0; cursor: pointer; pointer-events: auto;
     }
-    /* Floating PDF Search Bar */
+    /* Floating PDF Search Bar (strict concentric pill geometry: 26px inner + 4px pad = 34px outer) */
     .pdf-search-bar {
       position: fixed; top: calc(56px + env(safe-area-inset-top)); right: 14px; z-index: 120;
-      display: none; align-items: center; gap: 5px;
-      padding: 5px 8px; border-radius: 999px;
+      display: none; align-items: center; gap: 4px;
+      padding: 4px; border-radius: 999px;
       background: var(--card); border: 1px solid var(--line-strong);
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
     }
     .pdf-search-bar.open { display: inline-flex; }
-    .pdf-search-bar .inp { width: 165px; height: 26px; font-size: 12px; border-radius: 999px; padding: 0 10px; }
-    .pdf-search-bar #pdf-search-lbl { font-family: var(--mono); font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+    .pdf-search-bar .inp {
+      width: 172px; height: 26px; font-size: 12px;
+      border-radius: 999px; padding: 0 11px;
+    }
+    .pdf-search-bar .btn.sq {
+      width: 26px; height: 26px; border-radius: 999px; padding: 0; font-size: 11.5px;
+    }
+    .pdf-search-bar #pdf-search-lbl {
+      font-family: var(--mono); font-size: 10.5px; color: var(--muted);
+      white-space: nowrap; padding: 0 4px;
+    }
+    /* Clever Inline Split Control (concentric 8px inner + 4px pad = 12px outer) */
+    .split-inline-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 4px 4px 4px 12px; border-radius: 12px;
+      background: var(--surface); border: 1px solid var(--line);
+    }
+    .split-inline-phrase {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 12.5px; font-weight: 600; color: var(--ink-2); cursor: text;
+    }
+    .split-n-inp {
+      width: 48px; height: 28px; border-radius: 8px; padding: 0;
+      text-align: center; font-family: var(--mono); font-size: 12.5px; font-weight: 700;
+      font-variant-numeric: tabular-nums; background: var(--card);
+      -moz-appearance: textfield; appearance: textfield;
+    }
+    .split-n-inp::-webkit-outer-spin-button,
+    .split-n-inp::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    .split-inline-bar .btn { height: 28px; border-radius: 8px; padding: 0 12px; font-size: 12px; }
+    /* In-Place PDF Paragraph Text Editing */
+    .textedit-layer { position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; }
+    .textedit-layer.is-editing { pointer-events: auto; z-index: 8; }
+    .te-cover-patch { position: absolute; pointer-events: none; }
+    .te-para-hit {
+      position: absolute; border: 1px dashed rgba(2, 132, 199, 0.55); border-radius: 3px;
+      background: rgba(2, 132, 199, 0.04); cursor: text; box-sizing: border-box;
+      transition: background-color 0.12s ease, border-color 0.12s ease;
+    }
+    .te-para-hit:hover { background: rgba(2, 132, 199, 0.12); border-color: var(--accent); border-style: solid; }
+    .te-committed {
+      position: absolute; box-sizing: border-box; padding: 1px 2px; line-height: 1.32;
+      white-space: pre-wrap; word-break: break-word; pointer-events: none;
+    }
+    .te-committed.is-editable {
+      pointer-events: auto; cursor: text;
+      outline: 1px dashed rgba(16, 185, 129, 0.65); outline-offset: 1px; border-radius: 2px;
+    }
+    .te-committed.is-editable:hover { outline-style: solid; outline-color: var(--accent); }
+    .te-editor {
+      position: absolute; z-index: 12; box-sizing: border-box;
+      margin: 0; padding: 2px 3px; line-height: 1.32;
+      border: 1.5px solid var(--accent); border-radius: 3px;
+      outline: none; resize: both; overflow: hidden;
+      box-shadow: 0 4px 18px rgba(2, 132, 199, 0.22);
+    }
+    .te-bar { z-index: 126; }
+    .te-bar input[type="color"] {
+      width: 24px; height: 24px; padding: 1px; border-radius: 999px;
+      border: 1px solid var(--line-strong); background: var(--card); cursor: pointer; flex-shrink: 0;
+    }
+    .te-bar .te-size-lbl {
+      font-family: var(--mono); font-size: 11px; min-width: 28px; text-align: center;
+      color: var(--ink); font-variant-numeric: tabular-nums;
+    }
     /* Full-Canvas Page Organizer & Compare Modals */
     .org-modal { max-width: min(860px, calc(100vw - 24px)); height: min(82dvh, 720px); }
     .org-toolbar { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
@@ -968,12 +1031,14 @@
     .pdf-crop-bar {
       position: fixed; bottom: max(18px, calc(env(safe-area-inset-bottom) + 14px)); left: 50%;
       transform: translateX(-50%); z-index: 120;
-      display: none; align-items: center; gap: 6px; flex-wrap: nowrap;
-      padding: 6px 10px; border-radius: 999px;
+      display: none; align-items: center; gap: 5px; flex-wrap: nowrap;
+      padding: 5px; border-radius: 999px;
       background: var(--bg-nav); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
       border: 1px solid var(--line-strong); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
       max-width: calc(100vw - 20px); overflow-x: auto;
     }
+    .pdf-crop-bar .btn { border-radius: 999px; height: 28px; padding: 0 11px; }
+    .pdf-crop-bar > span { padding: 0 4px 0 10px; }
     .pdf-crop-bar.open { display: inline-flex; }
     .trans-layer {
       position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden;
@@ -1526,6 +1591,7 @@
       <button type="button" class="btn" data-tool="rect" data-i18n="tool_rect" title="R">矩形</button>
       <button type="button" class="btn" data-tool="ellipse" data-i18n="tool_ellipse" title="O">椭圆</button>
       <button type="button" class="btn" data-tool="text" data-i18n="tool_text" title="T">文字</button>
+      <button type="button" class="btn only-pdf" data-tool="edit-text" data-i18n="tool_edit_text" title="G">改字</button>
       <button type="button" class="btn" data-tool="comment" data-i18n="tool_comment" title="N">批注</button>
       <button type="button" class="btn" data-tool="eraser-stroke" data-i18n="tool_eraser_stroke" title="X">笔画橡皮</button>
       <button type="button" class="btn" data-tool="eraser-partial" data-i18n="tool_eraser_partial" title="E">局部橡皮</button>
@@ -1648,9 +1714,23 @@
     <div class="pdf-search-bar" id="pdf-search-bar">
       <input class="inp" id="pdf-search-inp" type="search" data-i18n-ph="search_ph" placeholder="搜索文档文字..." />
       <span id="pdf-search-lbl"></span>
-      <button type="button" class="btn sq" id="btn-search-prev" style="width:24px;height:24px;font-size:11px;">↑</button>
-      <button type="button" class="btn sq" id="btn-search-next" style="width:24px;height:24px;font-size:11px;">↓</button>
-      <button type="button" class="btn sq" id="btn-search-close" style="width:24px;height:24px;font-size:12px;">×</button>
+      <button type="button" class="btn sq" id="btn-search-prev">↑</button>
+      <button type="button" class="btn sq" id="btn-search-next">↓</button>
+      <button type="button" class="btn sq" id="btn-search-close">×</button>
+    </div>
+
+    <!-- Floating In-Place PDF Text Edit Mini-Bar -->
+    <div class="pdf-crop-bar te-bar" id="textedit-bar">
+      <button type="button" class="btn" id="btn-te-dec" title="A-">A−</button>
+      <span class="te-size-lbl" id="te-size-lbl">12</span>
+      <button type="button" class="btn" id="btn-te-inc" title="A+">A+</button>
+      <button type="button" class="btn" id="btn-te-bold" style="font-weight:800;padding:0 10px;">B</button>
+      <button type="button" class="btn" id="btn-te-italic" style="font-style:italic;padding:0 10px;">I</button>
+      <button type="button" class="btn" id="btn-te-family">Sans</button>
+      <input type="color" id="te-color-inp" data-i18n-title="te_color_title" title="文字颜色" value="#111827" />
+      <input type="color" id="te-bg-inp" data-i18n-title="te_bg_title" title="遮盖底色" value="#FFFFFF" />
+      <button type="button" class="btn" id="btn-te-revert" data-i18n="te_revert">还原</button>
+      <button type="button" class="btn primary" id="btn-te-done" data-i18n="te_done">完成</button>
     </div>
 
     <!-- Image Canvas Area -->
@@ -1977,10 +2057,13 @@
         <button type="button" class="btn accent" id="btn-do-split-all" style="flex:1;" data-i18n="split_zip">逐页拆 ZIP</button>
       </div>
       <div style="height:1px;background:var(--line);"></div>
-      <div style="display:flex;gap:6px;align-items:center;">
-        <span style="font-size:11.5px;color:var(--muted);white-space:nowrap;" data-i18n="split_every_n">每 N 页拆 ZIP</span>
-        <input class="inp" id="split-every-n" type="number" min="1" value="5" style="width:64px;text-align:center;font-family:var(--mono);" />
-        <button type="button" class="btn" id="btn-do-split-n" style="flex:1;" data-i18n="split_every_n_btn">按页数拆 ZIP</button>
+      <div class="split-inline-bar">
+        <label class="split-inline-phrase" for="split-every-n">
+          <span data-i18n="split_every_pre">每</span>
+          <input class="inp split-n-inp" id="split-every-n" type="number" inputmode="numeric" min="1" value="5" />
+          <span data-i18n="split_every_suf">页</span>
+        </label>
+        <button type="button" class="btn accent" id="btn-do-split-n" data-i18n="split_every_go">拆 ZIP</button>
       </div>
       <button type="button" class="btn" data-close="modal-split" data-i18n="close">关闭</button>
     </div>
@@ -2138,6 +2221,7 @@
           <div class="key-row"><span data-i18n="key_page_rot">旋转当前页 90°</span><kbd id="kbd-prot">Alt + R</kbd></div>
           <div class="key-row"><span data-i18n="key_toggle_pages">展开 / 隐藏页面栏</span><kbd>B</kbd></div>
           <div class="key-row"><span data-i18n="key_comment">批注（点击页面落点审阅）</span><kbd>N</kbd></div>
+          <div class="key-row"><span data-i18n="key_edit_text">PDF 原生段落就地改字</span><kbd>G</kbd></div>
           <div class="key-row"><span data-i18n="key_search">搜索文档文字</span><kbd id="kbd-search">Ctrl + F</kbd></div>
           <div class="key-row"><span data-i18n="key_zoom">缩放 / 适应</span><span><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></span></div>
           <div class="key-row"><span data-i18n="key_nav">上下翻页</span><span><kbd>←</kbd> / <kbd>→</kbd></span></div>
@@ -2172,6 +2256,7 @@
   <script src="./inksheet-zip.js"></script>
   <script src="./inksheet-ink.js"></script>
   <script src="./inksheet-comments.js"></script>
+  <script src="./inksheet-textedit.js"></script>
   <script src="./inksheet-tools.js"></script>
   <script src="./inksheet-translate.js"></script>
   <script src="./inksheet-office.js"></script>
@@ -2274,10 +2359,12 @@
         },
         onLayoutRendered: () => {
           if (typeof renderAllCommentPins === 'function') renderAllCommentPins();
+          if (typeof refreshAllTextEdits === 'function') refreshAllTextEdits();
           if (typeof redactCtrl !== 'undefined' && redactCtrl) redactCtrl.syncOverlays();
         },
         onStats: (s) => {
           const pageChanged = lastPdfStats && lastPdfStats.activePage !== s.activePage;
+          const zoomChanged = lastPdfStats && Math.abs((lastPdfStats.zoom || 0) - s.zoom) > 0.005;
           lastPdfStats = s;
           if (mode === 'pdf' && !isPinchZooming) $('zoom-lbl').textContent = Math.round(s.zoom * 100) + '%';
           $('page-total').textContent = `/ ${s.pageCount}`;
@@ -2286,6 +2373,7 @@
           if (mode === 'pdf') {
             renderStatusChip();
             if (pageChanged && typeof renderTransReader === 'function') renderTransReader();
+            if (zoomChanged && typeof refreshAllTextEdits === 'function') refreshAllTextEdits();
             if (typeof syncReviewBadge === 'function') syncReviewBadge();
           }
           if (typeof scheduleBrandContrast === 'function') scheduleBrandContrast();
@@ -2775,6 +2863,9 @@
         imgEditor.inkCtrl.redraw();
         if (typeof renderAllCommentPins === 'function') renderAllCommentPins();
         if (toolName !== 'comment' && typeof closeCommentPopover === 'function') closeCommentPopover();
+        if (toolName !== 'edit-text' && typeof closeTextEdit === 'function') closeTextEdit(true);
+        if (typeof refreshAllTextEdits === 'function') refreshAllTextEdits();
+        if (toolName === 'edit-text' && mode === 'pdf') toast(t('t_te_hint'));
       }
 
       /* Toolbar Auto-Hide / Pin + Edge Hover & Touch Gesture Reveal */
@@ -2904,8 +2995,18 @@
       // Tap outside topbar/toolbar on canvas closes peeked toolbar (keeps close-doc × and header buttons clickable)
       document.addEventListener('pointerdown', (e) => {
         if (isTbAutoHide() && document.documentElement.classList.contains('tb-peek')) {
-          if (!e.target.closest('.topbar, #main-toolbar, #color-popover, #width-popover, #eraser-popover, #trans-popover, #view-mode-popover, #comment-popover')) {
+          if (!e.target.closest('.topbar, #main-toolbar, #color-popover, #width-popover, #eraser-popover, #trans-popover, #view-mode-popover, #comment-popover, #pdf-search-bar, #textedit-bar')) {
             hideTbPeekNow();
+          }
+        }
+        if (typeof searchCtrl !== 'undefined' && searchCtrl && searchCtrl.isOpen()) {
+          if (!e.target.closest('#pdf-search-bar, #btn-open-search')) {
+            searchCtrl.close();
+          }
+        }
+        if (typeof activeTextEditCtx !== 'undefined' && activeTextEditCtx) {
+          if (!e.target.closest('.te-editor, #textedit-bar')) {
+            closeTextEdit(true);
           }
         }
       }, { capture: true });
@@ -4088,6 +4189,137 @@
       $('btn-search-next').onclick = () => searchCtrl.step(1);
       $('btn-search-close').onclick = () => searchCtrl.close();
 
+      /* =====================================================================
+       *  In-Place PDF Paragraph Text Editing (LumosPDF-inspired)
+       * ===================================================================== */
+      let activeTextEditCtx = null; // { page, info, edit, origIsNew, textarea }
+      const TE_FAMILIES = ['sans', 'serif', 'mono'];
+      const syncTeBarUi = (ed) => {
+        $('te-size-lbl').textContent = String(Math.round(Number(ed.fontSizePt) || 12));
+        $('btn-te-bold').classList.toggle('active', !!ed.bold);
+        $('btn-te-italic').classList.toggle('active', !!ed.italic);
+        const fam = ed.family || 'sans';
+        $('btn-te-family').textContent = fam === 'serif' ? 'Serif' : (fam === 'mono' ? 'Mono' : 'Sans');
+        $('te-color-inp').value = /^#[0-9A-Fa-f]{6}$/.test(ed.color || '') ? ed.color : '#111827';
+        $('te-bg-inp').value = /^#[0-9A-Fa-f]{6}$/.test(ed.bgColor || '') ? ed.bgColor : '#FFFFFF';
+      };
+      const applyLiveTeStyle = () => {
+        if (!activeTextEditCtx || !activeTextEditCtx.textarea) return;
+        const { edit, textarea } = activeTextEditCtx;
+        textarea.style.fontFamily = InksheetTextEdit.fontStack(edit.family);
+        textarea.style.fontSize = `${Math.max(8, (Number(edit.fontSizePt) || 12) * pdfStudio.zoom).toFixed(2)}px`;
+        textarea.style.fontWeight = edit.bold ? '700' : '400';
+        textarea.style.fontStyle = edit.italic ? 'italic' : 'normal';
+        textarea.style.color = edit.color || '#111827';
+        textarea.style.background = edit.bgColor || '#FFFFFF';
+        textarea.style.height = 'auto';
+        textarea.style.height = `${Math.max(textarea.scrollHeight, 24)}px`;
+        syncTeBarUi(edit);
+      };
+      function closeTextEdit(save = true) {
+        if (!activeTextEditCtx) { $('textedit-bar').classList.remove('open'); return; }
+        const ctx = activeTextEditCtx;
+        activeTextEditCtx = null;
+        if (ctx.textarea) {
+          const val = ctx.textarea.value;
+          ctx.textarea.remove();
+          if (save) {
+            ctx.edit.text = val;
+            if (!Array.isArray(ctx.page.textEdits)) ctx.page.textEdits = [];
+            const idx = ctx.page.textEdits.findIndex((x) => x.id === ctx.edit.id);
+            const unchanged = val === ctx.edit.origText
+              && !ctx.edit._styled;
+            if (unchanged && idx >= 0) ctx.page.textEdits.splice(idx, 1);
+            else if (!unchanged && idx < 0) ctx.page.textEdits.push(ctx.edit);
+            scheduleSave();
+          }
+        }
+        $('textedit-bar').classList.remove('open');
+        refreshAllTextEdits();
+      }
+      const openTextEdit = (page, info, edit, origIsNew = false) => {
+        if (activeTextEditCtx) closeTextEdit(true);
+        const layer = info.slot.querySelector(':scope > .textedit-layer');
+        if (!layer) return;
+        const ta = document.createElement('textarea');
+        ta.className = 'te-editor';
+        ta.value = edit.text || '';
+        const box = edit.box || edit.origBox;
+        ta.style.left = `${(box.x * 100).toFixed(3)}%`;
+        ta.style.top = `${(box.y * 100).toFixed(3)}%`;
+        ta.style.width = `${Math.max(8, box.w * 100).toFixed(3)}%`;
+        ta.style.minHeight = `${Math.max(3, box.h * 100).toFixed(3)}%`;
+        ta.addEventListener('pointerdown', (e) => e.stopPropagation());
+        ta.addEventListener('input', () => {
+          edit.text = ta.value;
+          ta.style.height = 'auto';
+          ta.style.height = `${Math.max(ta.scrollHeight, 24)}px`;
+        });
+        ta.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') { e.preventDefault(); closeTextEdit(false); }
+          else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); closeTextEdit(true); toast(t('t_te_saved')); }
+        });
+        activeTextEditCtx = { page, info, edit, origIsNew, textarea: ta };
+        refreshAllTextEdits();
+        const freshLayer = info.slot.querySelector(':scope > .textedit-layer');
+        if (freshLayer) freshLayer.appendChild(ta);
+        applyLiveTeStyle();
+        $('textedit-bar').classList.add('open');
+        setTimeout(() => ta.focus(), 10);
+      };
+      async function refreshAllTextEdits() {
+        if (mode !== 'pdf' || !window.InksheetTextEdit) return;
+        const editMode = toolState.tool === 'edit-text';
+        const activeId = activeTextEditCtx ? activeTextEditCtx.edit.id : null;
+        for (let i = 0; i < pdfStudio.pages.length; i++) {
+          const p = pdfStudio.pages[i];
+          const info = pdfStudio.liveSlots.get(p.id);
+          if (!info) continue;
+          const paras = editMode ? await pdfStudio.getEditableParagraphs(i) : [];
+          // Guard against stale async completion
+          if (editMode && toolState.tool !== 'edit-text') return;
+          InksheetTextEdit.renderPageLayer(info.slot, p, {
+            editMode,
+            paragraphs: paras,
+            zoom: pdfStudio.zoom,
+            activeEditId: activeId,
+            onSelectParagraph: (para) => {
+              const draft = InksheetTextEdit.createDraftFromParagraph(para, info.pdfCanvas);
+              openTextEdit(p, info, draft, true);
+            },
+            onEditCommitted: (ed) => {
+              openTextEdit(p, info, ed, false);
+            }
+          });
+          if (activeTextEditCtx && activeTextEditCtx.page.id === p.id && activeTextEditCtx.textarea) {
+            const fl = info.slot.querySelector(':scope > .textedit-layer');
+            if (fl && !fl.contains(activeTextEditCtx.textarea)) fl.appendChild(activeTextEditCtx.textarea);
+          }
+        }
+      }
+      $('btn-te-dec').onclick = () => { if (!activeTextEditCtx) return; activeTextEditCtx.edit.fontSizePt = Math.max(6, (Number(activeTextEditCtx.edit.fontSizePt) || 12) - 1); activeTextEditCtx.edit._styled = true; applyLiveTeStyle(); };
+      $('btn-te-inc').onclick = () => { if (!activeTextEditCtx) return; activeTextEditCtx.edit.fontSizePt = Math.min(72, (Number(activeTextEditCtx.edit.fontSizePt) || 12) + 1); activeTextEditCtx.edit._styled = true; applyLiveTeStyle(); };
+      $('btn-te-bold').onclick = () => { if (!activeTextEditCtx) return; activeTextEditCtx.edit.bold = !activeTextEditCtx.edit.bold; activeTextEditCtx.edit._styled = true; applyLiveTeStyle(); };
+      $('btn-te-italic').onclick = () => { if (!activeTextEditCtx) return; activeTextEditCtx.edit.italic = !activeTextEditCtx.edit.italic; activeTextEditCtx.edit._styled = true; applyLiveTeStyle(); };
+      $('btn-te-family').onclick = () => {
+        if (!activeTextEditCtx) return;
+        const cur = TE_FAMILIES.indexOf(activeTextEditCtx.edit.family || 'sans');
+        activeTextEditCtx.edit.family = TE_FAMILIES[(cur + 1) % TE_FAMILIES.length];
+        activeTextEditCtx.edit._styled = true;
+        applyLiveTeStyle();
+      };
+      $('te-color-inp').oninput = (e) => { if (!activeTextEditCtx) return; activeTextEditCtx.edit.color = e.target.value; activeTextEditCtx.edit._styled = true; applyLiveTeStyle(); };
+      $('te-bg-inp').oninput = (e) => { if (!activeTextEditCtx) return; activeTextEditCtx.edit.bgColor = e.target.value; activeTextEditCtx.edit._styled = true; applyLiveTeStyle(); };
+      $('btn-te-revert').onclick = () => {
+        if (!activeTextEditCtx) return;
+        const { page, edit } = activeTextEditCtx;
+        if (Array.isArray(page.textEdits)) page.textEdits = page.textEdits.filter((x) => x.id !== edit.id);
+        closeTextEdit(false);
+        scheduleSave();
+        toast(t('t_te_reverted'));
+      };
+      $('btn-te-done').onclick = () => { closeTextEdit(true); toast(t('t_te_saved')); };
+
       /* Sidebar Tabs (Pages | Outline) */
       async function loadOutlineList() {
         const box = $('outline-list');
@@ -4378,6 +4610,9 @@
         dlBlob(r.blob, `pdf-split-${r.parts}-parts.zip`);
         toast(t('t_zip_done'));
       };
+      $('split-every-n').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); $('btn-do-split-n').click(); }
+      });
       $('btn-pdf-compress').onclick = () => $('modal-compress').classList.add('open');
       $('btn-do-compress').onclick = async () => {
         const preset = $('comp-preset').value;
@@ -4548,7 +4783,7 @@
           downOnBg = false;
         });
       });
-      const PDF_KEY_TOOLS = { v: 'pan', s: 'select', p: 'pen', h: 'highlighter', l: 'line', a: 'arrow', r: 'rect', o: 'ellipse', t: 'text', n: 'comment', e: 'eraser-partial', x: 'eraser-stroke' };
+      const PDF_KEY_TOOLS = { v: 'pan', s: 'select', p: 'pen', h: 'highlighter', l: 'line', a: 'arrow', r: 'rect', o: 'ellipse', t: 'text', g: 'edit-text', n: 'comment', e: 'eraser-partial', x: 'eraser-stroke' };
       const IMG_KEY_TOOLS = { v: 'pan', s: 'select', p: 'pen', m: 'mosaic', l: 'line', a: 'arrow', r: 'rect', o: 'ellipse', t: 'text', n: 'comment', e: 'eraser-partial', x: 'eraser-stroke' };
 
       document.addEventListener('keyup', (e) => {
@@ -4576,6 +4811,7 @@
         }
         if (e.key === 'Escape') {
           closeAllPopovers();
+          if (typeof activeTextEditCtx !== 'undefined' && activeTextEditCtx) { closeTextEdit(false); return; }
           if (searchCtrl.isOpen()) { searchCtrl.close(); return; }
           const openModals = document.querySelectorAll('.modal-bg.open');
           if (openModals.length) openModals.forEach((m) => m.classList.remove('open'));
