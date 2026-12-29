@@ -1,4 +1,4 @@
-const CACHE = 'inksheet-shell-v27';
+const CACHE = 'inksheet-shell-v28';
 const SHELL = [
   './',
   './index.html',
@@ -15,6 +15,7 @@ const SHELL = [
   './vendor/pdf.worker.min.mjs',
   './manifest.webmanifest',
   './icon.svg',
+  './favicon-32.png',
   './apple-touch-icon.png',
   './icon-192.png',
   './icon-512.png'
