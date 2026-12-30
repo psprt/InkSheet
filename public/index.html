@@ -1404,28 +1404,7 @@
       padding: 16px; display: flex; flex-direction: column; gap: 11px;
       box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
     }
-    /* High-specificity overrides AFTER .modal so compact sizing is never overridden */
-    .modal.split-modal {
-      width: min(264px, calc(100vw - 36px));
-      max-width: min(264px, calc(100vw - 36px));
-      padding: 11px 12px; gap: 7px; border-radius: 13px;
-    }
-    .modal.split-modal .modal-head strong { font-size: 12.5px; }
-    .modal.split-modal .inp {
-      height: 28px; font-size: 12px; letter-spacing: 0; border-radius: 7px; padding: 0 8px;
-    }
-    .modal.split-modal .btn {
-      height: 27px; padding: 0 9px; font-size: 11.5px; border-radius: 7px; letter-spacing: 0;
-    }
-    .modal.split-modal .split-inline-bar {
-      padding: 2px 3px 2px 9px; border-radius: 8px;
-    }
-    .modal.split-modal .split-inline-bar .btn {
-      height: 24px; padding: 0 8px; font-size: 11px;
-    }
-    .modal.split-modal .split-n-inp {
-      width: 38px; height: 24px; font-size: 11.5px;
-    }
+    /* Split modal uses balanced default .modal sizing; Merge keeps wide custom list */
     .modal.merge-modal {
       width: min(408px, calc(100vw - 24px));
       max-width: min(408px, calc(100vw - 24px));
@@ -1439,6 +1418,19 @@
       background: var(--surface); color: var(--ink); padding: 0 8px; font-size: 12px; outline: none;
       flex-shrink: 0;
     }
+    select.inp {
+      -webkit-appearance: none; -moz-appearance: none; appearance: none;
+      padding-right: 26px; cursor: pointer;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 8px center;
+      background-size: 12px 12px;
+    }
+    html[data-theme="dark"] select.inp {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    }
+    select.inp::-ms-expand { display: none; }
+    select.inp:focus { border-color: var(--accent); }
     .slider-row {
       display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--ink-2);
     }
@@ -1598,13 +1590,6 @@
       .office-grid { grid-template-columns: 1fr; }
       .modal .inp { font-size: 13.5px; min-height: 32px; }
       .modal .btn { min-height: 32px; }
-      .modal.split-modal {
-        width: min(264px, calc(100vw - 32px));
-        max-width: min(264px, calc(100vw - 32px));
-      }
-      .modal.split-modal .inp { font-size: 12.5px; min-height: 30px; }
-      .modal.split-modal .btn { min-height: 30px; font-size: 12px; }
-      .modal.split-modal .split-inline-bar .btn { min-height: 26px; font-size: 11.5px; }
     }
   </style>
 </head>
@@ -1754,7 +1739,7 @@
       <button type="button" class="btn" id="btn-translate" data-i18n="translate">翻译</button>
 
       <!-- Image-only Suffix: Export Options -->
-      <select class="inp only-img" id="img-exp-fmt" style="height:26px;font-size:11px;padding:0 4px;">
+      <select class="inp only-img" id="img-exp-fmt" style="height:26px;font-size:11px;padding:0 24px 0 8px;">
         <option value="image/webp">WebP</option>
         <option value="image/png">PNG</option>
         <option value="image/jpeg">JPEG</option>
