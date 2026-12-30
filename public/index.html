@@ -907,25 +907,111 @@
       font-family: var(--mono); font-size: 10.5px; color: var(--muted);
       white-space: nowrap; padding: 0 4px;
     }
-    /* Clever Inline Split Control (concentric 8px inner + 4px pad = 12px outer) */
-    .split-inline-bar {
+    /* Compact Split Modal & Inline Split Control */
+    .modal-head {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 4px 4px 4px 12px; border-radius: 12px;
+    }
+    .modal-head strong { font-size: 13px; letter-spacing: -0.01em; line-height: 1.25; }
+    .modal-meta {
+      font-family: var(--mono); font-size: 11px; color: var(--muted);
+      white-space: nowrap; font-variant-numeric: tabular-nums;
+    }
+    .split-modal {
+      max-width: min(296px, calc(100vw - 28px));
+      padding: 13px 14px; gap: 8px; border-radius: 14px;
+    }
+    .split-modal .inp {
+      height: 29px; font-size: 12px; letter-spacing: 0; border-radius: 8px; padding: 0 9px;
+    }
+    .split-modal .btn {
+      height: 28px; padding: 0 10px; font-size: 11.5px; border-radius: 8px; letter-spacing: 0;
+    }
+    .split-range-hint {
+      font-size: 11px; line-height: 1.3; color: var(--muted); min-height: 14px; margin-top: -3px;
+      font-variant-numeric: tabular-nums;
+    }
+    .split-range-hint.is-err { color: var(--danger); }
+    .split-inline-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 3px 3px 3px 10px; border-radius: 10px;
       background: var(--surface); border: 1px solid var(--line);
     }
     .split-inline-phrase {
-      display: inline-flex; align-items: center; gap: 6px;
-      font-size: 12.5px; font-weight: 600; color: var(--ink-2); cursor: text;
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 12px; font-weight: 600; color: var(--ink-2); cursor: text; letter-spacing: 0;
     }
     .split-n-inp {
-      width: 48px; height: 28px; border-radius: 8px; padding: 0;
-      text-align: center; font-family: var(--mono); font-size: 12.5px; font-weight: 700;
+      width: 42px; height: 26px; border-radius: 7px; padding: 0;
+      text-align: center; font-family: var(--mono); font-size: 12px; font-weight: 700;
       font-variant-numeric: tabular-nums; background: var(--card);
       -moz-appearance: textfield; appearance: textfield;
     }
     .split-n-inp::-webkit-outer-spin-button,
     .split-n-inp::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-    .split-inline-bar .btn { height: 28px; border-radius: 8px; padding: 0 12px; font-size: 12px; }
+    .split-inline-bar .btn { height: 26px; border-radius: 7px; padding: 0 10px; font-size: 11.5px; }
+    /* Advanced Multi-PDF Merge Modal */
+    .merge-modal {
+      max-width: min(420px, calc(100vw - 24px));
+      padding: 14px; gap: 9px; border-radius: 14px;
+    }
+    .merge-modal .btn { height: 28px; padding: 0 10px; font-size: 11.5px; border-radius: 8px; }
+    .merge-list {
+      max-height: 44dvh; overflow-y: auto; display: flex; flex-direction: column; gap: 7px;
+      padding: 6px; border-radius: 10px; border: 1px dashed var(--line-strong);
+      background: var(--surface); min-height: 76px;
+    }
+    .merge-list.is-dragover { border-color: var(--accent); background: var(--accent-soft); }
+    .merge-empty {
+      font-size: 11.5px; color: var(--muted); text-align: center; padding: 20px 8px; line-height: 1.45;
+    }
+    .merge-item {
+      display: flex; flex-direction: column; gap: 6px;
+      padding: 7px 8px; border-radius: 9px;
+      background: var(--card); border: 1px solid var(--line);
+    }
+    .merge-item-top {
+      display: flex; align-items: center; gap: 6px; min-width: 0;
+    }
+    .merge-idx {
+      width: 19px; height: 19px; border-radius: 6px; flex-shrink: 0;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+      background: var(--accent-soft); color: var(--accent);
+    }
+    .merge-name {
+      flex: 1; min-width: 0; font-size: 12px; font-weight: 600; color: var(--ink);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .merge-badge {
+      font-family: var(--mono); font-size: 10px; padding: 1px 5px; border-radius: 5px;
+      background: var(--surface); color: var(--muted); border: 1px solid var(--line); flex-shrink: 0;
+    }
+    .merge-badge.is-cur { color: var(--accent); border-color: rgba(2, 132, 199, 0.35); background: var(--accent-soft); }
+    .merge-acts { display: inline-flex; gap: 2px; flex-shrink: 0; }
+    .merge-ico-btn {
+      width: 22px; height: 22px; padding: 0; border-radius: 6px;
+      border: 1px solid var(--line); background: var(--surface); color: var(--ink-2);
+      font-size: 11px; line-height: 1; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .merge-ico-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+    .merge-ico-btn:disabled { opacity: 0.38; cursor: default; }
+    .merge-ico-btn.is-del:hover { border-color: var(--danger); color: var(--danger); }
+    .merge-item-bot { display: flex; align-items: center; gap: 6px; }
+    .merge-range-inp {
+      flex: 1; min-width: 0; height: 26px; font-size: 11.5px; font-family: var(--mono);
+      border-radius: 7px; padding: 0 7px;
+    }
+    .merge-count {
+      font-family: var(--mono); font-size: 10.5px; color: var(--muted); white-space: nowrap; flex-shrink: 0;
+      min-width: 44px; text-align: right; font-variant-numeric: tabular-nums;
+    }
+    .merge-count.is-err { color: var(--danger); }
+    .merge-tip { font-size: 10.5px; color: var(--muted); line-height: 1.4; }
+    .merge-foot { display: flex; flex-direction: column; gap: 7px; }
+    .merge-summary { font-family: var(--mono); font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+    .merge-foot-btns { display: flex; gap: 6px; }
+    .merge-foot-btns .btn { flex: 1; }
     /* In-Place PDF Paragraph Text Editing */
     .textedit-layer { position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; }
     .textedit-layer.is-editing { pointer-events: auto; z-index: 8; }
@@ -1497,6 +1583,8 @@
       .office-grid { grid-template-columns: 1fr; }
       .modal .inp { font-size: 16px; min-height: 36px; }
       .modal .btn { min-height: 36px; }
+      .split-modal .inp { font-size: 14px; min-height: 32px; }
+      .split-modal .btn { min-height: 32px; }
     }
   </style>
 </head>
@@ -2049,10 +2137,14 @@
 
   <!-- Split Modal -->
   <div class="modal-bg" id="modal-split">
-    <div class="modal">
-      <strong style="font-size:14px;" data-i18n="split_title">拆分 / 提取页面</strong>
-      <input class="inp" id="split-range" value="1" data-i18n-ph="split_range_ph" style="font-family:var(--mono);" />
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <div class="modal split-modal">
+      <div class="modal-head">
+        <strong data-i18n="split_title">拆分 / 提取</strong>
+        <span class="modal-meta" id="split-page-meta"></span>
+      </div>
+      <input class="inp" id="split-range" data-i18n-ph="split_range_ph" placeholder="如 1-3, 5" style="font-family:var(--mono);" />
+      <div class="split-range-hint" id="split-range-hint"></div>
+      <div style="display:flex;gap:6px;">
         <button type="button" class="btn primary" id="btn-do-split-range" style="flex:1;" data-i18n="split_extract">提取为 PDF</button>
         <button type="button" class="btn accent" id="btn-do-split-all" style="flex:1;" data-i18n="split_zip">逐页拆 ZIP</button>
       </div>
@@ -2066,6 +2158,26 @@
         <button type="button" class="btn accent" id="btn-do-split-n" data-i18n="split_every_go">拆 ZIP</button>
       </div>
       <button type="button" class="btn" data-close="modal-split" data-i18n="close">关闭</button>
+    </div>
+  </div>
+
+  <!-- Advanced Multi-PDF Merge Modal -->
+  <div class="modal-bg" id="modal-merge">
+    <div class="modal merge-modal">
+      <div class="modal-head">
+        <strong data-i18n="merge_title">合并 PDF</strong>
+        <button type="button" class="btn accent" id="btn-merge-add" data-i18n="merge_add">+ 添加 PDF</button>
+      </div>
+      <div class="merge-list" id="merge-list"></div>
+      <div class="merge-tip" data-i18n="merge_tip">支持中英文逗号、顿号、分号、空格分隔；支持单页与正/倒序范围；点 ⧉ 可拆份穿插合并</div>
+      <div class="merge-foot">
+        <div class="merge-summary" id="merge-summary"></div>
+        <div class="merge-foot-btns">
+          <button type="button" class="btn primary" id="btn-do-merge-open" data-i18n="merge_open">合并并打开</button>
+          <button type="button" class="btn accent" id="btn-do-merge-dl" data-i18n="merge_download">合并并下载</button>
+          <button type="button" class="btn" data-close="modal-merge" data-i18n="close" style="flex:0 0 auto;">关闭</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -4583,18 +4695,198 @@
           statusEl.textContent = String(err?.message || err);
         }
       };
-      $('btn-pdf-merge').onclick = () => $('inp-pdf-merge').click();
+      // ---- Advanced Multi-PDF Custom Merge Queue ----
+      let mergeQueue = [];
+      let mergeSeq = 1;
+      const parseRangeUI = (str, maxP, opts) => {
+        if (window.InksheetPdfUtils && typeof window.InksheetPdfUtils.parsePageRangeDetailed === 'function') {
+          return window.InksheetPdfUtils.parsePageRangeDetailed(str, maxP, opts);
+        }
+        return { pages: [], invalidTokens: [] };
+      };
+      const escM = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+      const updateMergeSummary = () => {
+        const sumEl = $('merge-summary');
+        const btnOpen = $('btn-do-merge-open');
+        const btnDl = $('btn-do-merge-dl');
+        let totalPages = 0;
+        let hasErr = false;
+        mergeQueue.forEach((item) => {
+          const parsed = parseRangeUI(item.rangeStr, item.pageCount, { preserveOrder: true, allowDup: true, emptyMeansAll: true });
+          if (parsed.invalidTokens.length || !parsed.pages.length) hasErr = true;
+          else totalPages += parsed.pages.length;
+        });
+        if (sumEl) sumEl.textContent = t('merge_summary', { f: mergeQueue.length, p: totalPages });
+        const dis = !mergeQueue.length || hasErr;
+        if (btnOpen) btnOpen.disabled = dis;
+        if (btnDl) btnDl.disabled = dis;
+      };
+
+      const renderMergeQueue = () => {
+        const host = $('merge-list');
+        if (!host) return;
+        if (!mergeQueue.length) {
+          host.innerHTML = `<div class="merge-empty">${escM(t('merge_empty'))}</div>`;
+          updateMergeSummary();
+          return;
+        }
+        host.innerHTML = mergeQueue.map((item, idx) => {
+          const parsed = parseRangeUI(item.rangeStr, item.pageCount, { preserveOrder: true, allowDup: true, emptyMeansAll: true });
+          const bad = parsed.invalidTokens.length > 0 || !parsed.pages.length;
+          const cntTxt = bad ? t('merge_bad_range') : t('merge_pages_badge', { n: parsed.pages.length });
+          return `<div class="merge-item" data-mid="${item.id}">
+            <div class="merge-item-top">
+              <span class="merge-idx">${idx + 1}</span>
+              <span class="merge-name" title="${escM(item.name)}">${escM(item.name)}</span>
+              ${item.isCurrent ? `<span class="merge-badge is-cur">${escM(t('merge_current'))}</span>` : ''}
+              <span class="merge-badge">${escM(t('merge_pages_badge', { n: item.pageCount }))}</span>
+              <span class="merge-acts">
+                <button type="button" class="merge-ico-btn" data-mact="up" ${idx === 0 ? 'disabled' : ''} title="↑">↑</button>
+                <button type="button" class="merge-ico-btn" data-mact="down" ${idx === mergeQueue.length - 1 ? 'disabled' : ''} title="↓">↓</button>
+                <button type="button" class="merge-ico-btn" data-mact="dup" title="${escM(t('merge_dup_tip'))}">⧉</button>
+                <button type="button" class="merge-ico-btn is-del" data-mact="del" title="✕">✕</button>
+              </span>
+            </div>
+            <div class="merge-item-bot">
+              <input class="inp merge-range-inp" type="text" data-mrange="${item.id}" value="${escM(item.rangeStr)}" placeholder="${escM(t('merge_range_ph', { n: item.pageCount }))}" />
+              <span class="merge-count${bad ? ' is-err' : ''}" data-mcnt="${item.id}">${escM(cntTxt)}</span>
+            </div>
+          </div>`;
+        }).join('');
+        host.querySelectorAll('[data-mact]').forEach((btn) => {
+          btn.onclick = () => {
+            const card = btn.closest('.merge-item');
+            const id = Number(card && card.dataset.mid);
+            const idx = mergeQueue.findIndex((x) => x.id === id);
+            if (idx < 0) return;
+            const act = btn.dataset.mact;
+            if (act === 'up' && idx > 0) {
+              [mergeQueue[idx - 1], mergeQueue[idx]] = [mergeQueue[idx], mergeQueue[idx - 1]];
+            } else if (act === 'down' && idx < mergeQueue.length - 1) {
+              [mergeQueue[idx], mergeQueue[idx + 1]] = [mergeQueue[idx + 1], mergeQueue[idx]];
+            } else if (act === 'dup') {
+              const src = mergeQueue[idx];
+              mergeQueue.splice(idx + 1, 0, { ...src, id: mergeSeq++, rangeStr: '' });
+            } else if (act === 'del') {
+              mergeQueue.splice(idx, 1);
+            }
+            renderMergeQueue();
+          };
+        });
+        host.querySelectorAll('[data-mrange]').forEach((inp) => {
+          inp.oninput = () => {
+            const id = Number(inp.dataset.mrange);
+            const item = mergeQueue.find((x) => x.id === id);
+            if (!item) return;
+            item.rangeStr = inp.value;
+            const parsed = parseRangeUI(item.rangeStr, item.pageCount, { preserveOrder: true, allowDup: true, emptyMeansAll: true });
+            const bad = parsed.invalidTokens.length > 0 || !parsed.pages.length;
+            const cntEl = host.querySelector(`[data-mcnt="${id}"]`);
+            if (cntEl) {
+              cntEl.textContent = bad ? t('merge_bad_range') : t('merge_pages_badge', { n: parsed.pages.length });
+              cntEl.classList.toggle('is-err', bad);
+            }
+            updateMergeSummary();
+          };
+        });
+        updateMergeSummary();
+      };
+
+      const appendMergeFiles = async (fileList) => {
+        const pdfs = Array.from(fileList || []).filter((f) => f && (/pdf$/i.test(f.name) || f.type === 'application/pdf'));
+        if (!pdfs.length) return;
+        for (const f of pdfs) {
+          try {
+            const bytes = new Uint8Array(await f.arrayBuffer());
+            const doc = await window.PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
+            mergeQueue.push({ id: mergeSeq++, name: f.name || 'document.pdf', bytes, pageCount: doc.getPageCount(), rangeStr: '', isCurrent: false });
+          } catch (err) {
+            toast(`${f.name}: ${err?.message || err}`);
+          }
+        }
+        renderMergeQueue();
+      };
+
+      $('btn-pdf-merge').onclick = () => {
+        mergeQueue = [];
+        if (pdfStudio.pages.length > 0) {
+          mergeQueue.push({
+            id: mergeSeq++,
+            name: pdfStudio.fileName || 'current.pdf',
+            isCurrent: true,
+            pageCount: pdfStudio.pages.length,
+            rangeStr: ''
+          });
+        }
+        renderMergeQueue();
+        $('modal-merge').classList.add('open');
+      };
+      $('btn-merge-add').onclick = () => $('inp-pdf-merge').click();
       $('inp-pdf-merge').onchange = async (e) => {
         const fs = Array.from(e.target.files || []); e.target.value = '';
-        if (!fs.length) return;
-        const arr = await Promise.all(fs.map(async (f) => new Uint8Array(await f.arrayBuffer())));
-        const res = await pdfStudio.mergePdfBytes(arr);
-        toast(t('t_merged', { n: res.pageCount }));
+        await appendMergeFiles(fs);
       };
-      $('btn-pdf-split').onclick = () => $('modal-split').classList.add('open');
+      const mergeListEl = $('merge-list');
+      if (mergeListEl) {
+        mergeListEl.addEventListener('dragover', (e) => { e.preventDefault(); mergeListEl.classList.add('is-dragover'); });
+        mergeListEl.addEventListener('dragleave', () => mergeListEl.classList.remove('is-dragover'));
+        mergeListEl.addEventListener('drop', async (e) => {
+          e.preventDefault(); mergeListEl.classList.remove('is-dragover');
+          await appendMergeFiles(e.dataTransfer && e.dataTransfer.files);
+        });
+      }
+      const runCustomMerge = async (loadIntoWorkspace) => {
+        if (!mergeQueue.length) { toast(t('t_merge_empty')); return; }
+        try {
+          const r = await pdfStudio.mergeCustomPlan(mergeQueue, { loadIntoWorkspace });
+          if (loadIntoWorkspace) {
+            toast(t('t_merged', { n: r.pageCount }));
+            $('modal-merge').classList.remove('open');
+          } else {
+            dlBlob(r.blob, `merged-${r.pageCount}p.pdf`);
+            toast(t('t_merge_saved', { n: r.pageCount }));
+          }
+        } catch (err) {
+          toast(err?.message || String(err));
+        }
+      };
+      $('btn-do-merge-open').onclick = () => runCustomMerge(true);
+      $('btn-do-merge-dl').onclick = () => runCustomMerge(false);
+
+      // ---- Compact Split Modal with Dynamic Range Placeholder ----
+      const updateSplitHint = () => {
+        const hintEl = $('split-range-hint');
+        const val = ($('split-range').value || '').trim();
+        if (!hintEl) return;
+        if (!val) { hintEl.textContent = ''; hintEl.classList.remove('is-err'); return; }
+        const parsed = parseRangeUI(val, pdfStudio.pages.length, { preserveOrder: true, allowDup: false });
+        if (parsed.invalidTokens.length || !parsed.pages.length) {
+          hintEl.textContent = t('merge_bad_range');
+          hintEl.classList.add('is-err');
+        } else {
+          hintEl.textContent = t('split_selected_n', { n: parsed.pages.length });
+          hintEl.classList.remove('is-err');
+        }
+      };
+      $('btn-pdf-split').onclick = () => {
+        const total = pdfStudio.pages.length;
+        const metaEl = $('split-page-meta');
+        if (metaEl) metaEl.textContent = total ? t('split_pages_meta', { n: total }) : '';
+        const example = total <= 1 ? '1' : (total <= 3 ? `1-${total}` : (total <= 6 ? `1-3, ${total}` : `1-3, 5-${Math.min(total, 7)}`));
+        const isEnLang = (document.documentElement.lang || '').startsWith('en');
+        $('split-range').placeholder = isEnLang ? `e.g. ${example}` : `如 ${example}`;
+        updateSplitHint();
+        $('modal-split').classList.add('open');
+      };
+      $('split-range').addEventListener('input', updateSplitHint);
+      $('split-range').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); $('btn-do-split-range').click(); }
+      });
       $('btn-do-split-range').onclick = async () => {
         try {
-          const r = await pdfStudio.splitRangeToPdf($('split-range').value);
+          const val = ($('split-range').value || '').trim() || `1-${Math.max(1, pdfStudio.pages.length)}`;
+          const r = await pdfStudio.splitRangeToPdf(val);
           dlBlob(r.blob, `split-${r.pageCount}p.pdf`);
           toast(t('t_extracted', { n: r.pageCount }));
         } catch (err) { toast(err.message); }

@@ -32,22 +32,58 @@
     return false;
   }
 
-  function parsePageRange(str, maxPages) {
-    const out = new Set();
-    for (const part of String(str || '').split(',')) {
-      const t = part.trim();
-      if (!t) continue;
-      const m = t.match(/^(\d+)\s*-\s*(\d+)$/);
-      if (m) {
-        const a = Math.max(1, Number(m[1]));
-        const b = Math.min(maxPages, Number(m[2]));
-        for (let i = a; i <= b; i++) out.add(i);
-      } else if (/^\d+$/.test(t)) {
-        const v = Number(t);
-        if (v >= 1 && v <= maxPages) out.add(v);
+  function parsePageRangeDetailed(str, maxPages, opts = {}) {
+    const max = Math.max(0, Math.floor(Number(maxPages) || 0));
+    const preserveOrder = opts.preserveOrder !== false;
+    const allowDup = Boolean(opts.allowDup);
+    const emptyMeansAll = Boolean(opts.emptyMeansAll);
+    const raw = String(str ?? '').trim();
+    if (!raw) {
+      if (emptyMeansAll && max > 0) {
+        return { pages: Array.from({ length: max }, (_, i) => i + 1), invalidTokens: [] };
+      }
+      return { pages: [], invalidTokens: [] };
+    }
+    const tokens = raw.split(/[,，、;；\s]+/).map(s => s.trim()).filter(Boolean);
+    const pages = [];
+    const seen = new Set();
+    const invalidTokens = [];
+    const pushPage = (p) => {
+      if (!Number.isInteger(p) || p < 1 || p > max) return false;
+      if (!allowDup) {
+        if (seen.has(p)) return true;
+        seen.add(p);
+      }
+      pages.push(p);
+      return true;
+    };
+    const SEP_RE = /^(\d*)\s*[-–—~～到至]\s*(\d*)$/;
+    for (const tok of tokens) {
+      const m = tok.match(SEP_RE);
+      if (m && (m[1] || m[2])) {
+        const aRaw = m[1] ? Number(m[1]) : 1;
+        const bRaw = m[2] ? Number(m[2]) : max;
+        if (!Number.isInteger(aRaw) || !Number.isInteger(bRaw) || aRaw < 1 || bRaw < 1 || aRaw > max || bRaw > max) {
+          invalidTokens.push(tok);
+          continue;
+        }
+        const step = aRaw <= bRaw ? 1 : -1;
+        for (let p = aRaw; step > 0 ? p <= bRaw : p >= bRaw; p += step) {
+          pushPage(p);
+        }
+      } else if (/^\d+$/.test(tok)) {
+        const v = Number(tok);
+        if (!pushPage(v)) invalidTokens.push(tok);
+      } else {
+        invalidTokens.push(tok);
       }
     }
-    return Array.from(out).sort((a, b) => a - b);
+    if (!preserveOrder) pages.sort((a, b) => a - b);
+    return { pages, invalidTokens };
+  }
+
+  function parsePageRange(str, maxPages, opts = {}) {
+    return parsePageRangeDetailed(str, maxPages, opts).pages;
   }
 
   /**
@@ -1931,10 +1967,74 @@
       return { pageCount: this.pages.length, size: merged.byteLength };
     }
 
+    async mergeCustomPlan(entries, opts = {}) {
+      const list = Array.isArray(entries) ? entries.filter(Boolean) : [];
+      if (!list.length) {
+        throw new Error((global.InksheetI18n && global.InksheetI18n.t('t_merge_empty')) || '请先添加至少一份 PDF');
+      }
+      const { PDFDocument } = global.PDFLib;
+      const out = await PDFDocument.create();
+      const docCache = new Map();
+      let currentBytes = null;
+
+      const loadDocFor = async (entry) => {
+        if (entry.isCurrent) {
+          if (!currentBytes) {
+            currentBytes = new Uint8Array(await (await this.exportAnnotatedPdf()).arrayBuffer());
+          }
+          if (!docCache.has('__CURRENT__')) {
+            docCache.set('__CURRENT__', await PDFDocument.load(currentBytes, { ignoreEncryption: true }));
+          }
+          return docCache.get('__CURRENT__');
+        }
+        const key = entry.bytes;
+        if (!docCache.has(key)) {
+          docCache.set(key, await PDFDocument.load(entry.bytes, { ignoreEncryption: true }));
+        }
+        return docCache.get(key);
+      };
+
+      for (const entry of list) {
+        const srcDoc = await loadDocFor(entry);
+        const total = srcDoc.getPageCount();
+        const parsed = parsePageRangeDetailed(entry.rangeStr, total, {
+          preserveOrder: true,
+          allowDup: true,
+          emptyMeansAll: true
+        });
+        if (parsed.invalidTokens.length || !parsed.pages.length) {
+          const label = entry.name || 'PDF';
+          throw new Error(`${label}: ${((global.InksheetI18n && global.InksheetI18n.t('merge_bad_range')) || '页码格式有误')} (${parsed.invalidTokens.join(', ') || entry.rangeStr || ''})`);
+        }
+        const copied = await out.copyPages(srcDoc, parsed.pages.map((p) => p - 1));
+        copied.forEach((pg) => out.addPage(pg));
+      }
+
+      const merged = await out.save({ useObjectStreams: true });
+      const blob = new Blob([merged], { type: 'application/pdf' });
+      const pageCount = out.getPageCount();
+      if (opts.loadIntoWorkspace) {
+        const targetName = opts.fileName || this.fileName || `merged-${pageCount}p.pdf`;
+        await this.loadBytes(merged, targetName, false);
+      }
+      return { blob, bytes: merged, pageCount, size: merged.byteLength };
+    }
+
+    parsePageRange(str, maxPages, opts) {
+      return parsePageRange(str, maxPages ?? this.pages.length, opts);
+    }
+
+    parsePageRangeDetailed(str, maxPages, opts) {
+      return parsePageRangeDetailed(str, maxPages ?? this.pages.length, opts);
+    }
+
     async splitRangeToPdf(rangeStr) {
       const { PDFDocument } = global.PDFLib;
-      const nums = parsePageRange(rangeStr, this.pages.length);
-      if (!nums.length) throw new Error((global.InksheetI18n && global.InksheetI18n.t('t_bad_range')) || '页码范围无效');
+      const parsed = parsePageRangeDetailed(rangeStr, this.pages.length, { preserveOrder: true, allowDup: false });
+      if (parsed.invalidTokens.length || !parsed.pages.length) {
+        throw new Error((global.InksheetI18n && global.InksheetI18n.t('t_bad_range')) || '页码范围无效');
+      }
+      const nums = parsed.pages;
       const fullBytes = new Uint8Array(await (await this.exportAnnotatedPdf()).arrayBuffer());
       const full = await PDFDocument.load(fullBytes);
       const out = await PDFDocument.create();
@@ -2322,5 +2422,6 @@
     }
   }
 
+  global.InksheetPdfUtils = { parsePageRange, parsePageRangeDetailed };
   global.InksheetPdfStudio = InksheetPdfStudio;
 })(typeof window !== 'undefined' ? window : globalThis);
